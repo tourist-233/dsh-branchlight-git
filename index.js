@@ -1,0 +1,144 @@
+import { operate } from './git.js'
+import { repositories, resolveRepo, clone } from './repos.js'
+import { identity } from './identity.js'
+import { draft } from './draft.js'
+import { realpath, lstat } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { join, relative, resolve, sep } from 'node:path'
+
+export const inject = ['connection', 'webServer', 'sessions', 'workingDirectory', 'sandboxPolicy', 'tools','agents','llm']
+
+const endpoint = 'branchlight-git/operate'
+const reads = ['repositories','status','diff','branches','history','show','commitFiles','commitInfo']
+const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager']
+const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','stash','pop','tag','merge',
+  'amend','reset','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
+  'restore','revert','revertAll','deleteUntracked','ignore','remoteSave']
+const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace']
+const fields = [...strings,'staged','includeUntracked','limit','offset']
+
+async function editFile(root,path) {
+  if (process.platform!=='win32' || !path || path.includes(':') || path.includes('\\') || path.split('/').some(s=>!s || s==='..' || s.toLowerCase()==='.git')) throw Error('Invalid file')
+  const file=resolve(root,path)
+  if (relative(root,await realpath(file))!==path.split('/').join(sep) || !(await lstat(file)).isFile()) throw Error('Only existing regular files can be opened')
+  return new Promise((ok,fail)=>{
+    const app=spawn(join(process.env.SystemRoot,'System32','notepad.exe'),[file],{stdio:'ignore',windowsHide:false})
+    app.once('error',fail)
+    app.once('spawn',()=>{app.unref();ok(true)})
+  })
+}
+
+async function run(ctx, sessionId, request, signal, fromUI) {
+  if (!request || typeof request !== 'object' || Array.isArray(request) ||
+      Object.keys(request).some(key => !fields.includes(key)) ||
+      !(reads.includes(request.action) || (fromUI && [...writes,...account,'clone','init','draft','edit','remoteInfo'].includes(request.action))) ||
+      [request.staged,request.includeUntracked].some(v=>v!==undefined && typeof v!=='boolean') ||
+      [request.offset,request.limit].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
+      strings.map(k=>request[k]).some(v => v !== undefined && (typeof v !== 'string' || v.length > 32768 || v.includes('\0')))) {
+    throw Error('Invalid or unsupported Git request')
+  }
+  const session = typeof sessionId === 'string' && ctx.sessions.get(sessionId)
+  if (!session) throw Error('请先打开一个本地会话，再刷新 Git 面板。')
+  if (ctx.workingDirectory.host(session)) throw Error('Git 面板不支持远程工作目录。')
+  // operate runs native Git, not a sandbox-aware subprocess provider.
+  const policy = ctx.sandboxPolicy.resolve({ session })
+  const cwd = ctx.workingDirectory.get(session)
+  if (policy.mode !== 'danger-full-access' || policy.workspaceRoot !== cwd) {
+    throw Error('当前会话的沙箱策略不允许直接运行本机 Git。')
+  }
+  signal.throwIfAborted()
+  const {action,repo='.'}=request
+  if (action==='repositories') return {workspace:cwd,repos:await repositories(cwd,signal)}
+  if (fromUI && request.workspace!==cwd) throw Error('工作目录已更改，请重新打开工作台。')
+  if (action==='clone') return clone(cwd,request.value,request.name,signal)
+  if (action==='init' && repo!=='.') throw Error('Initialize the workspace root only')
+  if (['githubAccounts','githubLogin','githubLogout','credentialManager'].includes(action)) return identity(cwd,request,signal)
+  const plain=repo==='.' && ['status','init'].includes(action) && !(await lstat(join(cwd,'.git')).catch(e=>{if(e.code!=='ENOENT')throw e;return null}))
+  const root=plain ? await realpath(cwd) : await resolveRepo(cwd,repo)
+  if (account.includes(action)) return identity(root,request,signal)
+  if (action==='edit') return editFile(root,request.path)
+  if (action==='draft') {
+    const stagedPatch=await operate(root,{action:'stagedPatch'},signal)
+    const patch=stagedPatch.trim()?stagedPatch:await operate(root,{action:'worktreePatch'},signal)
+    const current=await operate(root,{action:'status'},signal)
+    if (!current.snapshot || current.snapshot!==request.snapshot) throw Error('暂存状态已变更，请刷新。')
+    return draft(ctx,session,patch,request.language,signal)
+  }
+  if (writes.includes(action) && !request.snapshot) throw Error('Refresh before writing')
+  return operate(root, request, signal)
+}
+
+export function apply(ctx) {
+  const lifetime = new AbortController()
+  ctx.effect(() => () => lifetime.abort())
+  // Connection authenticates exact routes as owner-only before dispatch. Use
+  // its existing RPC envelope without replacing the shared Gateway interceptor.
+  ctx.connection.fetch.register({
+    path: `/api/${endpoint}`, methods: ['POST'], requestBody: 'buffered',
+    async fetch(req) {
+      if (req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+        return new Response(null, { status: 415 })
+      }
+      const msg = await req.json().catch(() => null)
+      if (msg?.type !== 'client-request' || msg.method !== endpoint || typeof msg.rpcId !== 'string') {
+        return new Response(null, { status: 400 })
+      }
+      const reply = result => Response.json({ type: 'server-response', rpcId: msg.rpcId, result }, {
+        headers: { 'Cache-Control': 'no-store' },
+      })
+      try {
+        // The bridge uses a synthetic URL. Check the actual listener and admitted Host.
+        const listener = new URL(ctx.webServer.getOrigin())
+        const local = ['127.0.0.1', 'localhost', '[::1]']
+        const host = req.headers.get('host')
+        if (!local.includes(listener.hostname) || !host || !local.includes(new URL(`http://${host}`).hostname)) {
+          throw Error('仅支持本机 Git 面板。')
+        }
+        const { sessionId, request } = msg.payload ?? {}
+        const signal = AbortSignal.any([req.signal, lifetime.signal])
+        const value = await run(ctx, sessionId, request, signal, true)
+        return reply({ ok: true, value })
+      } catch (err) {
+        return reply({ ok: false, error: { code: 'branchlight-git/error', message: err.message || String(err), details: {} } })
+      }
+    },
+  })
+  ctx.tools.register({
+    name: 'branchlight_git_read',
+    description: 'Inspect Git in the current local session repository. Requires full file access.',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['action'],
+      properties: {
+        action: { type: 'string', enum: reads },
+        repo: { type: 'string', description: 'Workspace-relative repository root, default dot.' },
+        offset: {type:'integer',minimum:0,description:'History offset.'},
+        limit: {type:'integer',minimum:1,maximum:150,description:'History page size.'},
+        path: { type: 'string', description: 'For diff: repository-relative file from status.' },
+        staged: { type: 'boolean', description: 'For diff: inspect staged changes.' },
+        value: { type: 'string', description: 'For show: full commit hash from history.' },
+      },
+    },
+    async execute(args, exec) {
+      const signal = AbortSignal.any([exec.signal, lifetime.signal])
+      const result = await run(ctx, exec.agent?.id, args, signal, false)
+      if (typeof result === 'string') return result.length > 32000 ? result.slice(0, 32000) + '\n[truncated]' : result
+      // Keep branch and file lists parseable, even in large repositories.
+      let remaining = 30000
+      const preview = items => {
+        let count = 0
+        for (const item of items) {
+          const size = JSON.stringify(item).length + 1
+          if (size > remaining) break
+          remaining -= size
+          count++
+        }
+        return count === items.length ? items : [...items.slice(0, count), { omitted: items.length - count }]
+      }
+      return JSON.stringify(result, (_, value) => Array.isArray(value) ? preview(value) : value)
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_, text) => [{ type: 'text', text }],
+    },
+  })
+}

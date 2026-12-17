@@ -1,0 +1,407 @@
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {lstat, realpath, open, unlink} from 'node:fs/promises'
+import {resolve, relative, sep, posix} from 'node:path'
+import {createHash} from 'node:crypto'
+
+const exec = promisify(execFile)
+const locks = new Set()
+const inspect = new Set(['status','branches','history','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo'])
+const guarded = new Set(['remoteSave','amend','reset','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
+const lines = s => s.split('\n').filter(Boolean)
+const check = (ok, message) => { if (!ok) throw Error(message) }
+const isHash = x => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
+const contains = (files,path) => files.some(f => f.path === path)
+const stale = '仓库状态发生变化，请刷新后重新确认。'
+
+// Only display addresses that would also be accepted as new input. Never
+// return embedded HTTP credentials, query parameters or local paths to the UI.
+function publicAddress(value) {
+  if(typeof value!=='string'||value.length>2048||/[\s\x00-\x1f\x7f\\?#%]/.test(value))return ''
+  const scp=/^git@([a-z0-9][a-z0-9.-]*):([^/:].*)$/i.exec(value)
+  let path
+  if(scp)path=scp[2]
+  else {
+    if(!/^(?:https:\/\/|ssh:\/\/(?:git@)?)[a-z0-9][a-z0-9.-]*(?::\d+)?\//i.test(value))return ''
+    try {new URL(value)}catch{return ''}
+    path=value.slice(value.indexOf('/',value.indexOf('://')+3)+1)
+  }
+  return path.replace(/\/$/,'').split('/').every(p=>p!=='.'&&p!=='..'&&/^[\p{L}\p{N}._~-]+$/u.test(p))?value:''
+}
+
+// Treat Git paths as literal names, never glob/pathspec syntax or filesystem authority.
+function safePath(root,path) {
+  check(typeof path==='string' && !/[\0\r\n\\\uFFFD]/.test(path) &&
+    !path.split('/').some(x=>!x || x==='.' || x==='..' || /^\.git$/i.test(x)) &&
+    !(process.platform==='win32' && (path.includes(':') || /[ .](?:\/|$)/.test(path))), 'Invalid file name')
+  const file = resolve(root,path)
+  check(relative(root,file)===path.split('/').join(sep),'Invalid path')
+  return file
+}
+
+async function info(file) {
+  try {return await lstat(file,{bigint:true})} catch(e) {
+    if (e.code==='ENOENT' || e.code==='ENOTDIR') return null
+    throw e
+  }
+}
+
+function stamp(stat) {
+  return stat && [stat.dev,stat.ino,stat.mode,stat.size,stat.mtimeNs,stat.ctimeNs].join(':')
+}
+
+async function regular(root,path) {
+  const file = safePath(root,path)
+  const stat = await info(file)
+  check(stat?.isFile() && relative(root,await realpath(file))===path.split('/').join(sep),'Expected a regular file inside repository')
+  return {file,stat}
+}
+
+async function appendIgnore(root,path,mode,expected) {
+  const escape = name => name.replace(/[!#?*\[\]\\ ]/g,'\\$&')
+  let rule
+  if (mode==='extension') {
+    const ext = posix.extname(path)
+    check(ext.length>1,'No file extension')
+    rule = '*'+escape(ext)
+  } else if (mode==='directory') {
+    check(path.includes('/'),'Cannot ignore repository root')
+    rule = '/'+escape(posix.dirname(path))+'/'
+  } else {
+    check(mode==='file','Invalid ignore mode')
+    rule = '/'+escape(path)
+  }
+  const file = safePath(root,'.gitignore')
+  const before = await info(file)
+  check(stamp(before)===expected,stale)
+  if (before) check(before.isFile() && before.nlink===1n && before.size<=2097152n,'Unsafe or oversized .gitignore')
+  const fd = await open(file,before?'r+':'wx+')
+  try {
+    const stat = await fd.stat({bigint:true})
+    check(stat.isFile() && stat.nlink===1n && (!before || stamp(stat)===stamp(before)) && relative(root,await realpath(file))==='.gitignore',stale)
+    const text = await fd.readFile('utf8')
+    check(!text.includes('\0'),'Binary .gitignore')
+    const eol = text.includes('\r\n')?'\r\n':'\n'
+    if (!text.split(/\r?\n/).includes(rule)) {
+      check(stamp(await fd.stat({bigint:true}))===stamp(stat),stale)
+      await fd.writeFile((text && !text.endsWith('\n')?eol:'')+rule+eol)
+    }
+    return rule
+  } finally {await fd.close()}
+}
+
+function parse(raw) {
+  const state = {staged:[], modified:[], untracked:[], conflict:[], ahead:0, behind:0}
+  for (const row of raw.split('\0')) {
+    if (!row) continue
+    if (row.startsWith('# branch.')) {
+      const [key,a,b] = row.slice(9).split(' ')
+      if (key === 'head') state.branch = a
+      if (key === 'oid') state.head = a
+      if (key === 'upstream') state.upstream = a
+      if (key === 'ab') {state.ahead = Number(a); state.behind = -Number(b)}
+    } else if (row.startsWith('? ')) state.untracked.push({code:'?', path:row.slice(2)})
+    else {
+      const conflict = row.startsWith('u ')
+      check(conflict || row.startsWith('1 '), 'Unknown Git status format')
+      const path = row.split(' ').slice(conflict ? 10 : 8).join(' ')
+      if (conflict) state.conflict.push({code:row.slice(2,4),path})
+      else {
+        if (row[2] !== '.') state.staged.push({code:row[2],path})
+        if (row[3] !== '.') state.modified.push({code:row[3],path})
+      }
+    }
+  }
+  return state
+}
+
+export async function operate(cwd, request, signal) {
+  const {action, path, value, staged, mode, hash, snapshot, includeUntracked} = request
+  const root = await realpath(cwd)
+  const write = !inspect.has(action)
+  check(!locks.has(root), 'Git busy')
+  if (write) locks.add(root)
+  async function git(...args) {
+    try {
+      // Git stash internally uses pathspec magic to remove saved files. No user
+      // file names are passed to stash; forcing literal paths breaks stash -u.
+      const flags = args[0]==='stash' ? [] : ['--literal-pathspecs']
+      const result = await exec('git',[...flags,'-c','core.quotepath=false',...args],{
+        cwd:root, signal, windowsHide:true, timeout:60000, maxBuffer:4*1024*1024,
+        env:{...process.env,LC_ALL:'C',GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'Never',GIT_OPTIONAL_LOCKS:'0',GIT_MERGE_AUTOEDIT:'no'}
+      })
+      return result.stdout
+    } catch(e) {
+      if(args[0]==='config'&&args.includes('--get-all')&&e.code===1)return ''
+      if (args[0]==='diff' && args.includes('--no-index') && e.code === 1 && e.stdout) return e.stdout
+      if (args[0]==='merge-base' && e.code===1) throw Error('分支尚未合入当前分支，不能删除。')
+      throw Error((e.stderr || e.stdout || e.code?.toString() || 'Git failed').replace(/(https?:\/\/)[^/\s]+@/gi,'$1***@').slice(0,2000))
+    }
+  }
+  async function run() {
+    let top
+    try {top = (await git('rev-parse','--show-toplevel')).trimEnd()}
+    catch(e) {
+      if (!e.message.includes('not a git repository')) throw e
+      if (action === 'status') return {root,empty:true}
+      if (action === 'init') return git('init','-b','main')
+      throw e
+    }
+    check(relative(root,await realpath(top)) === '', `Open repository root: ${top}`)
+    const rawStatus = () => git('status','--porcelain=v2','--branch','--no-renames','-z','-uall')
+    const refs = async () => lines(await git('for-each-ref','--format=%(refname)','refs/heads','refs/remotes','refs/tags'))
+    const patch = ['--no-color','--no-ext-diff','--no-textconv']
+    const stamps = new Map()
+    let refRows = []
+    async function capture() {
+      const [raw,all,remote,stash,mergeFile] = await Promise.all([
+        rawStatus(),git('for-each-ref','--format=%(refname)%09%(objectname)%09%(upstream)%09%(symref)%09%(upstream:remotename)%09%(upstream:remoteref)','refs/heads','refs/remotes','refs/tags'),
+        git('remote','-v'),git('stash','list','--format=%H %gd %s'),git('rev-parse','--git-path','MERGE_HEAD')
+      ])
+      const s = parse(raw)
+      refRows = lines(all).map(x=>x.split('\t'))
+      const merging = await info(resolve(root,mergeFile.trimEnd()))
+      const digest = createHash('sha256').update(JSON.stringify([root,raw,all,remote,stash,stamp(merging)]))
+      const paths = [...new Set(['.gitignore',...s.staged.concat(s.modified,s.conflict,s.untracked).map(f=>f.path)])]
+      // Bound concurrent stat calls for large workspaces. Do not follow symlinks.
+      for (let i=0;i<paths.length;i+=64) {
+        signal?.throwIfAborted()
+        const batch = paths.slice(i,i+64)
+        const stats = await Promise.all(batch.map(p=>{
+          let file
+          try {file=safePath(root,p)} catch {return null}
+          return info(file)
+        }))
+        stats.forEach((stat,j)=>{stamps.set(batch[j],stamp(stat));digest.update(JSON.stringify([batch[j],stamp(stat)]))})
+      }
+      return {...s,root,merging:!!merging,snapshot:digest.digest('hex'),
+        remotes:[...new Set(lines(remote).map(x=>x.split('\t')[0]))],
+        stashes:lines(stash).map(x=>x.slice(x.indexOf(' ')+1))}
+    }
+    const mustCheck = guarded.has(action) || (write && (mode!==undefined || hash!==undefined || includeUntracked))
+    if (mustCheck) check(typeof snapshot==='string',stale)
+    const state = action==='status' || action==='remoteInfo' || (write && snapshot!==undefined) ? await capture() : null
+    if (write && snapshot!==undefined) check(state.snapshot===snapshot,stale)
+    const status = async () => state || parse(await rawStatus())
+    // Use the same target for display and push. An untracked branch publishes
+    // to origin, even if the repository contains some other remote.
+    function destination(s) {
+      const row=refRows.find(([ref])=>ref==='refs/heads/'+s.branch)
+      const remote=s.upstream?row?.[4]:'origin'
+      const ref=s.upstream?row?.[5]:'refs/heads/'+s.branch
+      check(remote&&remote!=='.'&&!remote.startsWith('-')&&/^[a-z0-9_./-]+$/i.test(remote)&&ref?.startsWith('refs/heads/'),'当前分支没有可配置的远程目标。')
+      return {remote,ref}
+    }
+    async function remoteInfo(){
+      const {remote,ref}=destination(state)
+      const exists=state.remotes.includes(remote)
+      if(!exists)return {remote,ref,exists,address:'',pushOnly:false,multiple:false}
+      const [urls,pushUrls]=await Promise.all(['url','pushurl'].map(async key=>{
+        const values=await git('config','--null','--get-all',`remote.${remote}.${key}`)
+        return values?values.split('\0').slice(0,-1):[]
+      }))
+      const pushOnly=pushUrls.length>0
+      const targets=lines(await git('remote','get-url','--push','--all','--',remote))
+      const multiple=targets.length!==1||(pushOnly?pushUrls:urls).length!==1
+      const address=multiple?'':publicAddress(targets[0])
+      return {remote,ref,exists,address,pushOnly,multiple}
+    }
+    const validateRef = async (name,tag=false) => {
+      check(typeof name==='string' && name && !name.startsWith('-') && !name.startsWith('@{') && name!=='HEAD','Invalid ref')
+      await git('check-ref-format',`refs/${tag?'tags':'heads'}/${name}`)
+    }
+    const validateCommit = async id => {
+      check(isHash(id) && (await git('cat-file','-t',id)).trim()==='commit','Invalid commit')
+    }
+    async function commitFiles(id) {
+      const fields = (await git('diff-tree','--root','--diff-merges=first-parent','--no-commit-id','--no-renames','--name-status','-r','-z',id,'--')).split('\0')
+      const result=[]
+      for(let i=0;i+1<fields.length;i+=2) result.push({code:fields[i],path:fields[i+1]})
+      return result
+    }
+    if (['restore','revert','deleteUntracked','ignore'].includes(action)) {
+      safePath(root,path)
+      check(!contains(state.conflict,path),'Resolve conflicts first')
+      if (action==='deleteUntracked'||action==='ignore') {
+        check(contains(state.untracked,path),stale)
+        const {file,stat} = await regular(root,path)
+        check(stamp(stat)===stamps.get(path),stale)
+        if (action==='ignore') return appendIgnore(root,path,mode,stamps.get('.gitignore'))
+        await unlink(file)
+        return path
+      }
+      const entry = (staged?state.staged:state.modified).find(f=>f.path===path)
+      check(entry && (action!=='restore'||entry.code==='D'),stale)
+      // A staged deletion may already have been replaced by an ignored file.
+      // It won't appear in status, and checkout would overwrite it silently.
+      if (entry.code==='D') check(stamps.get(path)===null && !(await info(safePath(root,path))),'File already exists')
+      check(!contains(state.untracked,path) && !state.untracked.some(f=>f.path.startsWith(path+'/')), 'Untracked file would be overwritten')
+      if (!staged) return git('restore','--worktree','--',path)
+      if (entry.code==='A') return state.head==='(initial)' ? git('rm','--cached','-f','--',path) : git('restore','--staged','--',path)
+      return git('restore','--source=HEAD','--staged','--worktree','--',path)
+    }
+    if (['stage','unstage','diff'].includes(action)) {
+      const s = await status()
+      const group = action === 'unstage' || (action === 'diff' && staged) ? s.staged : [...s.modified,...s.untracked,...s.conflict]
+      if (path === undefined) check(action !== 'diff' && group.length && !s.conflict.length, 'Check changes and conflicts')
+      else {safePath(root,path); check(contains(group,path), 'File status changed; refresh')}
+      const target = path ?? '.'
+      if (action === 'stage') return git('add','-A','--',target)
+      if (action === 'unstage') return s.head === '(initial)' ? git('rm','--cached','-r','-f','--',target) : git('restore','--staged','--',target)
+      if (!staged && contains(s.untracked,path)) {
+        const {stat} = await regular(root,path)
+        check(stat.size <= 2097152n, 'Over 2 MiB')
+        return git('diff',...patch,'--no-index','--','/dev/null',path)
+      }
+      return git('diff',...patch,...(staged?['--cached']:[]),'--',path)
+    }
+    if (['create','switch','merge','tag','rename','deleteBranch','deleteRemote','deleteTag'].includes(action)) {
+      await validateRef(value,action==='tag'||action==='deleteTag'||mode==='tag')
+    }
+    if (['create','tag','reset'].includes(action) && hash!==undefined) await validateCommit(hash)
+    if (['commitInfo','commitFiles','show'].includes(action)) await validateCommit(value)
+    if (['pop','drop','apply'].includes(action)) {
+      check(typeof value==='string' && /^stash@\{\d+\}$/.test(value),'Invalid stash')
+      if (state) check(state.stashes.some(x=>x.startsWith(value+' ')),stale)
+      return git('stash',action,value)
+    }
+    switch (action) {
+      case 'status': {
+        const lastMessage = state.head==='(initial)'?'':(await git('log','-1','--format=%B',state.head,'--')).trimEnd()
+        return {...state,lastMessage}
+      }
+      case 'revertAll':
+        check(state.modified.length && !state.conflict.length,'Check changes and conflicts')
+        check(state.modified.every(f=>stamps.has(f.path) && (f.code!=='D'||stamps.get(f.path)===null)),'Untracked files in the way')
+        return git('restore','--worktree','--','.')
+      case 'commit': case 'amend': {
+        check(typeof value==='string' && value.trim() && value.length<=8000,'Invalid message')
+        const s = await status()
+        const amend = action==='amend'
+        check(!s.conflict.length && (amend ? !s.merging && s.head!=='(initial)' : s.staged.length || s.merging),'Check staged changes and conflicts')
+        return git('commit',...(amend?['--amend']:[]),'-m',value)
+      }
+      case 'reset': {
+        check(isHash(hash) && ['soft','mixed'].includes(mode) && !state.merging && !state.conflict.length,'Invalid reset')
+        return git('reset','--'+mode,hash,'--')
+      }
+      case 'remoteInfo': return remoteInfo()
+      case 'remoteSave': {
+        check(publicAddress(value),'请输入不含密码、令牌或查询参数的 HTTPS 或 Git SSH 仓库地址。')
+        const info=await remoteInfo()
+        check(info.remote===request.name&&info.pushOnly===(mode==='pushOnly'),stale)
+        check(!info.multiple,'该远程配置了多个地址，请在 Git 中单独管理。')
+        try {
+          if(!info.exists)await git('remote','add','--',info.remote,value)
+          else await git('remote','set-url',...(info.pushOnly?['--push']:[]),'--',info.remote,value)
+        }catch{throw Error('无法保存远程地址，请检查仓库配置和写入权限。')}
+        return true
+      }
+      case 'branches': return refs()
+      case 'create': return hash || mode==='stay' ? git('branch',value,hash||'HEAD') : git('switch','-c',value)
+      case 'tag': return git('tag',value,hash||'HEAD')
+      case 'rename':
+        await validateRef(path)
+        check(refRows.some(([r])=>r==='refs/heads/'+value),stale)
+        return git('branch','-m',value,path)
+      case 'deleteBranch': {
+        const target = 'refs/heads/'+value
+        check(value!==state.branch && refRows.some(([r])=>r===target),'Cannot delete current or missing branch')
+        await git('merge-base','--is-ancestor',target,'HEAD')
+        return git('branch','-d','--',value)
+      }
+      case 'deleteTag':
+        check(refRows.some(([r])=>r==='refs/tags/'+value),stale)
+        return git('tag','-d','--',value)
+      case 'deleteRemote': {
+        const tracking = 'refs/remotes/'+value
+        const row = refRows.find(([r])=>r===tracking)
+        const candidates = state.remotes.filter(remote=>value.startsWith(remote+'/'))
+        check(candidates.length===1 && row && !row[3] && isHash(row[1]),'Ambiguous or missing remote branch')
+        check(!refRows.some(([,,upstream,symref])=>upstream===tracking||symref===tracking),'Cannot delete upstream or default branch')
+        const [remote]=candidates
+        const branch=value.slice(remote.length+1)
+        await validateRef(branch)
+        const target='refs/heads/'+branch
+        const pushUrls=lines(await git('remote','get-url','--push','--all','--',remote))
+        check(pushUrls.length===1 && pushUrls[0]===(await git('remote','get-url','--',remote)).trimEnd(),'Fetch and push endpoints differ')
+        const advertised=lines(await git('ls-remote','--symref','--',remote,'HEAD',target))
+        check(advertised.includes(row[1]+'\t'+target),stale)
+        check(!advertised.includes('ref: '+target+'\tHEAD'),'Cannot delete default branch')
+        // An explicit lease compares against the tracking ref captured before the confirmation.
+        return git('push','--no-follow-tags','--force-with-lease='+target+':'+row[1],'--',remote,':'+target)
+      }
+      case 'abortMerge':
+        check(state.merging,'No merge in progress')
+        return git('merge','--abort')
+      case 'switch': case 'merge': {
+        const all = await refs()
+        if (action==='switch' && mode==='tag') {
+          check(all.includes('refs/tags/'+value),'Unknown tag')
+          return git('switch','--detach','refs/tags/'+value)
+        }
+        const local = all.includes('refs/heads/'+value)
+        check(local || all.includes('refs/remotes/'+value),'Unknown branch')
+        if (action==='merge') {
+          check([undefined,'ff-only','normal','no-ff'].includes(mode),'Invalid merge mode')
+          const flag = mode==='normal'?'--ff':mode==='no-ff'?'--no-ff':'--ff-only'
+          return git('merge',flag,'--no-edit',(local?'refs/heads/':'refs/remotes/')+value)
+        }
+        return local ? git('switch','--no-guess',value) : git('switch','--track','refs/remotes/'+value)
+      }
+      case 'history': {
+        const {offset=0,limit=150}=request
+        check(Number.isSafeInteger(limit) && limit>=1 && limit<=500 && Number.isSafeInteger(offset) && offset>=0 && offset<=2147483647,'Invalid page')
+        if (mode==='graph') {
+          // Topological order keeps children above every parent, including across pages.
+          const raw=await git('log','--all','--topo-order','--no-color','--no-show-signature','--decorate=full','-z',
+            '--skip='+offset,'--max-count='+(limit+1),'--format=%H%x00%P%x00%ct%x00%an%x00%s%x00%D','--')
+          const fields=raw.split('\0'), rows=[]
+          for(let i=0;i+5<fields.length;i+=6){
+            const [hash,parents,time,author,subject,refs]=fields.slice(i,i+6)
+            check(isHash(hash),'Invalid Git history')
+            const labels=refs.split(', ').filter(Boolean).map(ref=>ref.replace(/^HEAD -> /,'').replace(/^tag: refs\/tags\//,'tag: ').replace(/^refs\/(heads|remotes)\//,''))
+            rows.push({hash,parents:parents.split(' ').filter(Boolean),time:Number(time)*1000,author,subject,labels})
+          }
+          return {rows:rows.slice(0,limit),more:rows.length>limit}
+        }
+        return lines(await git('log','--all','--graph','--no-color','--decorate=short','--skip='+offset,'--max-count='+limit,'--format=%H %ad %an · %s %d','--date=short'))
+      }
+      case 'commitFiles': return commitFiles(value)
+      case 'commitInfo': return git('show','--no-color','--no-patch','--format=fuller',value,'--')
+      case 'show': {
+        if (path!==undefined) {
+          safePath(root,path)
+          check(contains(await commitFiles(value),path),'Unknown commit path')
+        }
+        return git('show',...patch,'--diff-merges=first-parent','--no-renames','--stat','-p','--format=fuller',value,'--',...(path===undefined?[]:[path]))
+      }
+      case 'stagedPatch': return git('diff',...patch,'--cached','--')
+      case 'worktreePatch': return git('diff',...patch,'--')
+      case 'fetch': return git('fetch')
+      case 'pull': return git('pull','--ff-only','--no-rebase')
+      case 'push': {
+        const s = state || await capture()
+        check(s.branch !== '(detached)' && s.head!=='(initial)','No current branch commit')
+        if (mode==='renameMain') {
+          check(!s.upstream && s.branch==='master' && s.remotes.includes('origin') && !refRows.some(([r])=>r==='refs/heads/main'),'Cannot rename to main')
+          await git('branch','-m','master','main')
+          try {return await git('push','--no-follow-tags','-u','origin','HEAD:refs/heads/main')}
+          catch(e) {throw Error('本地已改名为 main，推送失败：'+e.message)}
+        }
+        const {remote,ref}=destination(s)
+        return git('push','--no-follow-tags',...(s.upstream?[]:['-u']),'--',remote,'HEAD:'+ref)
+      }
+      case 'stash': {
+        check(includeUntracked===undefined || typeof includeUntracked==='boolean','Invalid stash mode')
+        if (state) check(!state.conflict.length && (state.modified.length || state.staged.length || (includeUntracked && state.untracked.length)), 'Nothing to stash or unresolved conflicts')
+        return git('stash','push',...(includeUntracked?['--include-untracked']:[]),...(value?['-m',value]:[]))
+      }
+      case 'clear':
+        check(state.stashes.length,'No stashes')
+        return git('stash','clear')
+      default: throw Error('Unknown action')
+    }
+  }
+  try {return await run()} finally {if (write) locks.delete(root)}
+}

@@ -1,0 +1,4 @@
+- insert:
+    - id: branchlight-git
+      name: dsh-branchlight-git
+      config: {}

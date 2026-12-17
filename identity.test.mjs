@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import cp from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { identity } from './identity.js'
+
+// All subprocesses are stubs: no browser, control panel, user config or account access.
+test('identity command boundaries', async t => {
+  const calls = []
+  const config = new Map()
+  const fake = t.mock.method(cp,'spawn',(exe,args,opts) => {
+    calls.push({exe,args,opts})
+    const child = new EventEmitter()
+    if (opts.stdio[1] === 'pipe') child.stdout = new PassThrough()
+    if (opts.stdio[2] === 'pipe') child.stderr = new PassThrough()
+    queueMicrotask(() => {
+      let output = '', code = 0
+      if (args[0] === 'rev-parse') output = process.cwd()
+      if (args[0] === 'config') {
+        if (args.includes('--get')) {
+          output = config.get(args.at(-1)) || ''
+          if (!output) code = 1
+        } else config.set(args[2],args[3])
+      }
+      if (args.includes('list')) {
+        output = 'warning: not an account\r\nalice\r\ninvalid text\r\nhttps://example.invalid\r\nBob-2\r\nalice'
+        child.stderr?.end(output+'\n')
+      } else child.stdout?.end(output+'\n')
+      child.emit('close',code)
+    })
+    return child
+  })
+  syncBuiltinESMExports()
+  t.after(()=>{fake.mock.restore();syncBuiltinESMExports()})
+  const action = (action,fields={}) => identity('not-a-repository',{action,...fields})
+  await assert.rejects(action('githubLogout',{value:'--browser'}))
+  await assert.rejects(action('identitySave',{name:'a\nb',email:'a@example.invalid'}))
+  await assert.rejects(action('identitySave',{name:'a',email:'not-email'}))
+  await assert.rejects(action('other'))
+  assert.equal(calls.length,0)
+  assert.deepEqual(await action('githubAccounts'),{available:true,accounts:['alice','Bob-2']})
+  await assert.rejects(action('githubLogout',{value:'unlisted'}))
+  assert.equal(calls.length,2)
+  await action('githubLogout',{value:'alice'})
+  assert.deepEqual(calls.at(-1).args,['credential-manager','github','logout','alice','--no-ui'])
+  assert.deepEqual(await action('githubLogin'),{ok:true})
+  assert.deepEqual(calls.at(-1).args,['credential-manager','github','login','--browser'])
+  assert.deepEqual(calls.at(-1).opts.stdio,['ignore','ignore','ignore'])
+  const gcmEnv = calls.find(c=>c.args[0]==='credential-manager').opts.env
+  assert.notEqual(gcmEnv.GCM_CREDENTIAL_STORE,'wincred')
+  await action('credentialManager')
+  assert.match(calls.at(-1).exe,/System32[\\/]control\.exe$/)
+  assert.deepEqual(calls.at(-1).args,['/name','Microsoft.CredentialManager'])
+  assert(calls.every(x=>x.opts.cwd !== 'not-a-repository'))
+  assert.deepEqual(await identity(process.cwd(),{action:'identity'}),{name:'',email:'',localName:'',localEmail:''})
+  const name='测试作者', email='test@example.invalid'
+  assert.deepEqual(await identity(process.cwd(),{action:'identitySave',name,email}),{name,email,localName:name,localEmail:email})
+  const writes=calls.filter(c=>c.args[0]==='config'&&!c.args.includes('--get'))
+  assert.deepEqual(writes.map(c=>c.args),[['config','--local','user.name',name],['config','--local','user.email',email]])
+  fake.mock.mockImplementation(()=>{throw Error('private subprocess details')})
+  assert.deepEqual(await action('githubAccounts'),{available:false,accounts:[]})
+  for (const key of ['githubLogin','githubLogout','credentialManager','identity']) {
+    await assert.rejects(action(key,{value:'alice'}),e=>!e.message.includes('private subprocess details'))
+  }
+})
