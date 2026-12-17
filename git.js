@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto'
 const exec = promisify(execFile)
 const locks = new Set()
 const inspect = new Set(['status','branches','history','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo'])
-const guarded = new Set(['remoteSave','amend','reset','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
+const guarded = new Set(['remoteSave','amend','reset','undoCommit','commitPush','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)
 const check = (ok, message) => { if (!ok) throw Error(message) }
 const isHash = x => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
@@ -267,8 +267,9 @@ export async function operate(cwd, request, signal) {
     }
     switch (action) {
       case 'status': {
+        const ancestry = state.head==='(initial)'?[]:lines(await git('rev-list','--parents','-n','1',state.head))[0].split(' ')
         const lastMessage = state.head==='(initial)'?'':(await git('log','-1','--format=%B',state.head,'--')).trimEnd()
-        return {...state,lastMessage}
+        return {...state,lastMessage,parent:ancestry[1]||null}
       }
       case 'revertAll':
         check(state.modified.length && !state.conflict.length,'Check changes and conflicts')
@@ -284,6 +285,12 @@ export async function operate(cwd, request, signal) {
       case 'reset': {
         check(isHash(hash) && ['soft','mixed'].includes(mode) && !state.merging && !state.conflict.length,'Invalid reset')
         return git('reset','--'+mode,hash,'--')
+      }
+      case 'undoCommit': {
+        check(state.head!=='(initial)' && !state.merging && !state.conflict.length,'Finish the merge before undoing the latest commit.')
+        const ancestry = lines(await git('rev-list','--parents','-n','1',state.head))[0].split(' ')
+        check(ancestry[0]===state.head && ancestry.length>1,'The first commit cannot be undone.')
+        return git('reset','--mixed',ancestry[1],'--')
       }
       case 'remoteInfo': return remoteInfo()
       case 'remoteSave': {
@@ -391,6 +398,17 @@ export async function operate(cwd, request, signal) {
         }
         const {remote,ref}=destination(s)
         return git('push','--no-follow-tags',...(s.upstream?[]:['-u']),'--',remote,'HEAD:'+ref)
+      }
+      case 'commitPush': {
+        const s=state
+        check(typeof value==='string' && value.trim() && value.length<=8000,'Invalid commit message')
+        check(s.branch!=='(detached)' && !s.conflict.length && !s.merging && s.staged.length>0,'Check the current branch, staged changes and conflicts')
+        const {remote,ref}=destination(s)
+        check(s.remotes.includes(remote),'No remote configured')
+        const committed=await git('commit','-m',value)
+        try {await git('push','--no-follow-tags',...(s.upstream?[]:['-u']),'--',remote,'HEAD:'+ref)}
+        catch(e) {throw Error('本地提交已成功，但推送失败：'+e.message)}
+        return committed
       }
       case 'stash': {
         check(includeUntracked===undefined || typeof includeUntracked==='boolean','Invalid stash mode')

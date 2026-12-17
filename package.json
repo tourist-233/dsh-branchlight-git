@@ -1,9 +1,9 @@
 {
-  "name":"dsh-branchlight-git", "version":"3.3.0", "private":true, "type":"module",
+  "name":"dsh-branchlight-git", "version":"3.6.0", "private":true, "type":"module",
   "description":"Branchlight Git — a visual Git workbench for DeepSeek Harness.",
   "license":"GPL-3.0-only",
   "keywords":["dsh-plugin","deepseek-harness","git","workbench"],
   "exports":{".":"./index.js","./client":"./client.js","./icon":"./icon.svg","./locale/*.json":"./locale/*.json"},
   "files":["index.js","git.js","client.js","repos.js","identity.js","draft.js","locale/*.json","icon.svg","cordis.patch.yml","README.md","LICENSE","*.mjs"],
-  "dsh":{"bundle":{"patch":"./cordis.patch.yml"},"client":{"platform":"web","immediately":true,"inject":["@deepseek-ai/dsh-client-ui-layout","@deepseek-ai/dsh-client-ui-sidebar","@deepseek-ai/dsh-client-ui-session","@deepseek-ai/dsh-client-connection","@deepseek-ai/dsh-client-locale"]}}
+  "dsh":{"bundle":{"patch":"./cordis.patch.yml"},"client":{"platform":"web","immediately":true,"inject":["@deepseek-ai/dsh-client-ui-layout","@deepseek-ai/dsh-client-ui-sidebar","@deepseek-ai/dsh-client-ui-conversation","@deepseek-ai/dsh-client-ui-session","@deepseek-ai/dsh-client-connection","@deepseek-ai/dsh-client-locale"]}}
 }

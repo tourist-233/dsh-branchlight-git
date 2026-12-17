@@ -12,7 +12,7 @@ const endpoint = 'branchlight-git/operate'
 const reads = ['repositories','status','diff','branches','history','show','commitFiles','commitInfo']
 const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','stash','pop','tag','merge',
-  'amend','reset','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
+  'amend','reset','undoCommit','commitPush','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave']
 const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace']
 const fields = [...strings,'staged','includeUntracked','limit','offset']

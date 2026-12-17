@@ -25,6 +25,9 @@ window.__ModuleLoader__.load({
       staged:['已暂存','Staged'],modified:['已修改','Modified'],untracked:['未跟踪','Untracked'],conflict:['冲突 · 解决后再暂存','Conflicts · resolve before staging'],
       stage:['暂存','Stage'],unstage:['取消暂存','Unstage'],stageAll:['暂存全部','Stage all'],unstageAll:['全部取消暂存','Unstage all'],
       clean:['工作区干净','Working tree clean'],commit:['提交更改','Commit'],message:['填写提交说明，仅提交已暂存的文件','Describe the staged changes'],
+      commitPush:['提交并推送','Commit & push'],commitPushTarget:['远程推送目标','Remote destination'],commitPushWarning:['确认后会先创建本地提交，再立即推送到远程分支。请核对提交说明、暂存文件、分支和地址；推送成功后远程分支会被更新。','After confirmation, a local commit will be created and immediately pushed. Check the message, staged files, branch and address; the remote branch will be updated on success.'],commitPushFailure:['如果推送失败，本地提交会保留，可在状态页点击推送重试。','If pushing fails, the local commit is kept and can be pushed again from Status.'],
+      undoCommit:['撤回上次提交','Undo last commit'],undoTarget:['撤回最近一次提交','Undo latest commit'],undoRoot:['首次提交没有上一条提交，无法撤回。','The first commit has no earlier commit to return to.'],
+      undoWarning:['将撤回最近一次本地提交，改动会保留在工作区并取消暂存。','The latest local commit will be undone. Its changes stay in the working tree, unstaged.'],undoRemote:['不会修改远程仓库。如果这次提交已经推送，请先与协作者确认，再处理远端历史。','The remote is not changed. If already pushed, coordinate before updating remote history.'],undoDirty:['当前已暂存的改动也会取消暂存，但内容不会丢失。','Currently staged changes will be unstaged too; their content is preserved.'],
       fetch:['获取','Fetch'],pull:['拉取（快进）','Pull (fast-forward)'],push:['推送','Push'],stash:['储藏已跟踪改动','Stash tracked changes'],pop:['弹出','Pop'],
       init:['初始化仓库','Initialize repository'],empty:['当前目录不是 Git 仓库','Not a Git repository'],
       create:['创建并切换','Create and switch'],tag:['添加标签','Add tag'],name:['新分支或标签名称','New branch or tag name'],
@@ -139,7 +142,7 @@ window.__ModuleLoader__.load({
       rememberedRepos.set(sessionId,{workspace,repo})
       try{localStorage.setItem(repoKey(sessionId),JSON.stringify({workspace,repo}))}catch{}
     }
-    function Panel({ctx,sessionId,GitIcon}) {
+    function Panel({ctx,sessionId,GitIcon,embedded=false}) {
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null)
       const positions=R.useRef({})
@@ -204,13 +207,18 @@ window.__ModuleLoader__.load({
         set(await call({action:'githubAccounts'}))
         if(data&&!data.empty&&!pending)await readRemote()
       }
-      async function pushReview(){
+      async function pushRemote(){
         const remote=await call({action:'remoteInfo'})
         if(!remote.exists||remote.multiple||!remote.address){
           await credentials()
-          set({error:t(remote.multiple?'remoteMany':remote.exists?'remoteHidden':'noRemote')});return
+          set({error:t(remote.multiple?'remoteMany':remote.exists?'remoteHidden':'noRemote')});return null
         }
-        set({remote,ask:{action:'push'},typed:''})
+        set({remote})
+        return remote
+      }
+      async function pushReview(){if(await pushRemote())set({ask:{action:'push'},typed:'',notice:'',error:''})}
+      async function commitPushReview(){
+        if(await pushRemote())set({ask:{action:'commitPush',value:s.msg},typed:'',notice:'',error:''})
       }
       function load(tab=s.tab,request){return task(async()=>{
         if(!request)return refresh(tab)
@@ -230,6 +238,7 @@ window.__ModuleLoader__.load({
           if(data&&!data.empty&&!s.page&&action!=='draft'){
             try{await refresh('status')}catch{set({...closed,data:null})}
           }
+          if(action==='commitPush'&&e.message.includes('本地提交已成功'))set({msg:'',amending:false})
           throw e
         }
         set({notice:t(action)+' · '+t('done')})
@@ -246,7 +255,7 @@ window.__ModuleLoader__.load({
           const info=await call({action:'repositories'})
           await refresh('status',result,info.workspace);set({...info,notice:t('clone')+' · '+t('done')});return
         }
-        if(['commit','amend'].includes(action))set({msg:'',amending:false})
+        if(['commit','amend','undoCommit','commitPush'].includes(action))set({msg:'',amending:false})
         if(['create','tag','rename'].includes(action))set({name:''})
         if(action==='stash')set({note:'',include:false})
         set(closed)
@@ -336,7 +345,9 @@ window.__ModuleLoader__.load({
             },blocked,'active')),
             !availableDraft()&&!blocked&&h('small',null,t('draftHint')),
             row(data.lastMessage&&!data.merging&&check('amend',v=>set({amending:v,msg:v?s.msg||data.lastMessage:s.msg===data.lastMessage?'':s.msg}),s.amending),
-            btn(t(s.amending?'amend':'commit')+' · '+data.staged.length,()=>ask(s.amending?'amend':'commit',s.msg),blocked||!s.msg.trim()||(!data.staged.length&&!s.amending&&!data.merging),'submit')))))
+            data.lastMessage&&!data.merging&&btn(t('undoCommit'),()=>ask('undoCommit'),!data.parent||blocked||s.amending,'bad',data.parent?t('undoCommit'):t('undoRoot')),
+            btn(t(s.amending?'amend':'commit')+' · '+data.staged.length,()=>ask(s.amending?'amend':'commit',s.msg),blocked||!s.msg.trim()||(!data.staged.length&&!s.amending&&!data.merging),'submit'),
+            btn(t('commitPush'),()=>task(commitPushReview),blocked||!s.msg.trim()||!data.staged.length||s.amending||data.merging,'active')))))
       }
       function actions(){
         const {k,path,code,value}=s.menu||{k:'stashBox'}
@@ -406,14 +417,19 @@ window.__ModuleLoader__.load({
         const direction=a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
         const label=a==='merge'&&mode!=='ff-only'?mode:a==='create'&&(mode==='stay'||hash)?'stay':a==='stash'&&includeUntracked?'saveStash':a
         return h('section',null,h('strong',null,t('review')+' · '+t(label)),
-          !['githubLogin','draft','githubLogout','remoteSave','push'].includes(a)&&h('div',{className:'mono box'},direction),
+          !['githubLogin','draft','githubLogout','remoteSave','push','undoCommit','commitPush'].includes(a)&&h('div',{className:'mono box'},direction),
+          a==='commitPush'&&h('div',null,h('strong',null,t('message')),h('div',{className:'mono box'},value),
+            h('strong',null,t('commitPushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+s.remote.address),
+            h('p',{className:'bad'},t('commitPushWarning')),h('p',{className:'sub'},t('commitPushFailure'))),
+          a==='undoCommit'&&h('div',null,h('strong',null,t('undoTarget')),h('div',{className:'mono box'},data.branch+' · '+data.head.slice(0,12)+' → '+data.parent.slice(0,12)+'\n'+data.lastMessage),
+            h('p',null,t('undoWarning')),data.staged.length>0&&h('p',{className:'bad'},t('undoDirty')),h('p',{className:'sub'},t('undoRemote'))),
           a==='remoteSave'&&h('div',null,h('strong',null,name),h('div',{className:'mono box'},(s.remote.address||(s.remote.exists?t('remoteHidden'):t('noRemote')))+'\n→ '+value),h('p',null,t(s.remote.pushOnly?'remoteOnly':'remoteBoth'))),
           a==='push'&&h('div',null,h('strong',null,t('pushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+s.remote.address)),
           a==='clear'&&h('div',null,t('stashBox')+' · '+data.stashes.length),
           a==='revertAll'&&h('div',{className:'mono'},data.modified.map(f=>f.path).join('\n')),
           ['githubLogin','githubLogout'].includes(a)&&h('p',null,value||'GitHub',' · ',t('authHint')),
           a==='draft'&&h('p',{className:'bad'},t('privacy')),
-          ['commit','amend'].includes(a)&&h('details',{open:true},h('summary',null,t('staged')+' · '+data.staged.length),data.staged.map(f=>h('div',{key:f.path},f.code+'  '+f.path))),
+          ['commit','amend','commitPush'].includes(a)&&h('details',{open:true},h('summary',null,t('staged')+' · '+data.staged.length),data.staged.map(f=>h('div',{key:f.path},f.code+'  '+f.path))),
           a==='draft'&&ds.kind==='unstaged'&&h('p',{className:'sub'},t('unstagedDraftNote')),
           a==='draft'&&h('details',{open:true},h('summary',null,t(ds.kind==='unstaged'?'modified':'staged')+' · '+ds.files.length),ds.files.map(f=>h('div',{key:f.path},f.code+'  '+f.path))),
           a==='restore'&&h('p',null,t(staged?'restoreBoth':'restoreWork')),
@@ -449,7 +465,7 @@ window.__ModuleLoader__.load({
       }},h('style',null,css),h('div',{className:wide?'content wide':'content'},
           h('header',null,row(h('h1',null,t('title')),
             sessionId&&!s.ask&&btn(t('repositories'),()=>task(async()=>{const info=await call({action:'repositories'});if(info.workspace!==s.workspace)set({...initial,data:null});set({...closed,...info,page:'repositories'})})),
-            sessionId&&!s.ask&&btn(t('identity'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),btn(t('chat'),()=>ctx.layout.selectPanel(null))),
+            sessionId&&!s.ask&&btn(t('identity'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),!embedded&&btn(t('chat'),()=>ctx.layout.selectPanel(null))),
             data&&h('div',{className:'row sub'},h('span',{className:'grow clip',title:data.root},data.root),data.branch&&h('strong',{className:'accent'},data.branch),data.upstream&&h('span',null,data.upstream,'  ↑ ',data.ahead,'  ↓ ',data.behind))),
           depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','history','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
@@ -465,12 +481,16 @@ window.__ModuleLoader__.load({
         })
         return h(Panel,{key:sessionId,sessionId,ctx,GitIcon})
       }
+      function ConversationGit({sessionId}){
+        return h(Panel,{key:sessionId,sessionId,ctx,GitIcon,embedded:true})
+      }
       function GitIcon({size,active}){
         return h('svg',{width:size,height:size,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:active?2:1.6,'aria-hidden':true},
           h('path',{d:'M5 6v8m0-1c0-5 10-1 10-7'}),h('circle',{cx:5,cy:4,r:2.2}),h('circle',{cx:5,cy:16,r:2.2}),h('circle',{cx:15,cy:4,r:2.2}))
       }
       ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:id,locale:'branchlightGit'},WorkspaceGit))
       ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:11,label:()=>t('title'),locale:'branchlightGit'},GitIcon))
+      ctx.slots.inject('conversation.view',()=>ctx.slots.register({name:'conversation.view',id,order:40,label:()=>t('title'),locale:'branchlightGit'},ConversationGit))
     }}
   }
 })
