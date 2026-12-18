@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto'
 
 const exec = promisify(execFile)
 const locks = new Set()
-const inspect = new Set(['status','branches','history','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo'])
+const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo'])
 const guarded = new Set(['remoteSave','amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)
 const check = (ok, message) => { if (!ok) throw Error(message) }
@@ -256,19 +256,31 @@ export async function operate(cwd, request, signal) {
       return git('restore','--source=HEAD','--staged','--worktree','--',path)
     }
     if (['stage','unstage','diff'].includes(action)) {
+      check(ignoreWhitespace===undefined||typeof ignoreWhitespace==='boolean','Invalid whitespace option')
       const s = await status()
       const group = action === 'unstage' || (action === 'diff' && staged) ? s.staged : [...s.modified,...s.untracked,...s.conflict]
       if (path === undefined) check(action !== 'diff' && group.length && !s.conflict.length, 'Check changes and conflicts')
-      else {safePath(root,path); check(contains(group,path), 'File status changed; refresh')}
+      else {
+        safePath(root,path)
+        if(action==='diff')check(contains(group,path),'File status changed; refresh')
+        else {
+          const nested=group.some(f=>f.path.startsWith(path+'/'))
+          if(action==='stage'&&nested)check(group.filter(f=>f.path===path||f.path.startsWith(path+'/')).length<=500,'Too many files for one directory batch. Stage files individually.')
+          const blockedConflict=action==='stage'&&s.conflict.some(f=>f.path.startsWith(path+'/'))
+          check((contains(group,path)||nested)&&!blockedConflict,'File status changed; refresh')
+        }
+      }
       const target = path ?? '.'
-      if (action === 'stage') return git('add','-A','--',target)
+      if (action === 'stage') return git('add','-A','--',path||'.')
       if (action === 'unstage') return s.head === '(initial)' ? git('rm','--cached','-r','-f','--',target) : git('restore','--staged','--',target)
       if (!staged && contains(s.untracked,path)) {
         const {stat} = await regular(root,path)
-        check(stat.size <= 2097152n, 'Over 2 MiB')
+        check(stat.size <= 2097152n, 'Over 2 MiB; use an external diff viewer.')
         return git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),'--no-index','--','/dev/null',path)
       }
-      return git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),...(staged?['--cached']:[]),'--',path)
+      const raw=await git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),...(staged?['--cached']:[]),'--',path)
+      check(Buffer.byteLength(raw,'utf8')<=2097152,'Over 2 MiB; use an external diff viewer.')
+      return raw
     }
     if (['create','switch','merge','tag','rename','deleteBranch','deleteRemote','deleteTag'].includes(action)) {
       await validateRef(value,action==='tag'||action==='deleteTag'||mode==='tag')
@@ -415,6 +427,16 @@ export async function operate(cwd, request, signal) {
           return {rows:rows.slice(0,limit),more:rows.length>limit}
         }
         return lines(await git('log','--all','--graph','--no-color','--decorate=short','--skip='+offset,'--max-count='+limit,'--format=%H %ad %an · %s %d','--date=short'))
+      }
+      case 'fileHistory': {
+        safePath(root,path)
+        const raw=await git('log','--all','--follow','--no-color','--format=%H%x00%ct%x00%an%x00%s','-100','--',path)
+        const rows=[]
+        for(const line of lines(raw)){
+          const [hash,time,author,subject]=line.split('\0')
+          if(isHash(hash))rows.push({hash,time:Number(time)*1000,author,subject})
+        }
+        return rows
       }
       case 'commitFiles': return commitFiles(value)
       case 'commitInfo': return git('show','--no-color','--no-patch','--format=fuller',value,'--')

@@ -18,6 +18,15 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   assert.equal(patch.hunks.length,2)
   assert.deepEqual(Array.from(patch.hunks[0].rows,row=>[row.kind,row.content]),[['ctx','keep'],['del','old'],['add','new']])
   assert.deepEqual(Array.from(patch.hunks[1].rows,row=>[row.kind,row.code]),[['ctx','next'],['del','before'],['add','after']])
+  assert.deepEqual(Array.from(patch.hunks[0].left,row=>[row.kind,row.oldLine??row.newLine]),[['ctx',1],['del',2]])
+  assert.deepEqual(Array.from(patch.hunks[0].right,row=>[row.kind,row.newLine??row.oldLine]),[['ctx',1],['add',2]])
+  const replacement=plugin.parsePatch('@@ -1,2 +1,1 @@\n-a\n-b\n+c\n').hunks[0]
+  assert.equal(replacement.left.length,replacement.right.length)
+  assert.equal(replacement.left[1].kind,'del');assert.equal(replacement.right[1].kind,'blank')
+  const tree=plugin.buildFileTree([{path:'src/sub/b.js',code:'A'},{path:'src/a.js',code:'M'},{path:'README.md',code:'?'}])
+  assert.equal(tree.files[0].name,'README.md')
+  assert.equal(tree.dirs.get('src').files[0].name,'a.js')
+  assert.equal(tree.dirs.get('src').dirs.get('sub').files[0].name,'b.js')
   const registrations=[]
   plugin.apply({
     effect(fn){return fn()},

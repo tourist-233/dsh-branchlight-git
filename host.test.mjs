@@ -43,11 +43,13 @@ test('Owner RPC, repository scope, agent boundary, staged AI draft and stale act
     assert.equal(await rpc('draft',{snapshot:unstaged.snapshot,language:'en'}),'feat: add note')
     assert(prompt.includes('beta unstaged')&&!prompt.includes('not for model'))
     assert.equal((await rpc('commitFiles',{value:head}))[0].path,'one.txt')
+    assert.equal((await rpc('fileHistory',{path:'one.txt'}))[0].subject,'first')
     await assert.rejects(rpc('stage',{workspace:'other'}))
     await assert.rejects(rpc('status',{repo:'../outside'}))
     assert.deepEqual((await rpc('repositories')).repos,['.'])
     const exec={signal,agent:session}
     assert.equal(JSON.parse(await tool.execute({action:'status'},exec)).head,head)
+    assert.equal(JSON.parse(await tool.execute({action:'fileHistory',path:'one.txt'},exec))[0].hash,head)
     for(const action of ['stage','clone','draft','githubLogin','identitySave','edit','remoteSave','remoteInfo'])await assert.rejects(tool.execute({action},exec))
     const git=(...args)=>execFileSync('git',args,{cwd,timeout:10000,encoding:'utf8'}).trim()
     const info=()=>rpc('remoteInfo')

@@ -25,6 +25,12 @@ window.__ModuleLoader__.load({
       staged:['已暂存','Staged'],modified:['已修改','Modified'],untracked:['未跟踪','Untracked'],conflict:['冲突 · 解决后再暂存','Conflicts · resolve before staging'],
       stage:['暂存','Stage'],unstage:['取消暂存','Unstage'],stageAll:['暂存全部','Stage all'],unstageAll:['全部取消暂存','Unstage all'],
       clean:['工作区干净','Working tree clean'],commit:['提交更改','Commit'],message:['填写提交说明，仅提交已暂存的文件','Describe the staged changes'],
+      tree:['树形','Tree'],flat:['平铺','Flat'],leftSide:['当前版本','Current'],rightSide:['修改版本','Modified'],lineHistory:['文件历史','File history'],pathHistory:['此文件的提交记录','Commits for this file'],noFileHistory:['此文件没有可显示的提交记录。','No commits found for this file.'],
+      autoRefresh:['自动刷新','Auto-refresh'],refreshSeconds:['每 {seconds} 秒','Every {seconds}s'],refreshPaused:['页面隐藏或正在操作，自动刷新已暂停。','Auto-refresh pauses while the page is hidden or you are interacting.'],
+      hunkHelp:['此文件超过差异分块暂存限制。可暂存整个文件。','This file is too large for hunk staging. You can stage the whole file.'],
+      diffTooLarge:['差异超过 2 MiB 或 30000 行，不适合在页面分栏显示。可尝试忽略空白差异，或使用命令行查看。','This diff exceeds 2 MiB or 30,000 lines, which is too large to display here. Try ignoring whitespace or use the terminal.'],
+      treeLimit:['文件太多，为避免误操作，请改在平铺模式选择文件。','Too many files for safe folder actions. Switch to Flat view to select files.'],
+      stageDir:['暂存此目录','Stage this folder'],unstageDir:['取消暂存此目录','Unstage this folder'],
       commitPush:['提交并推送','Commit & push'],commitPushTarget:['远程推送目标','Remote destination'],commitPushWarning:['确认后会先创建本地提交，再立即推送到远程分支。请核对提交说明、暂存文件、分支和地址；推送成功后远程分支会被更新。','After confirmation, a local commit will be created and immediately pushed. Check the message, staged files, branch and address; the remote branch will be updated on success.'],commitPushFailure:['如果推送失败，本地提交会保留，可在状态页点击推送重试。','If pushing fails, the local commit is kept and can be pushed again from Status.'],
       prevChange:['上一处改动','Previous change'],nextChange:['下一处改动','Next change'],ignoreWhitespace:['忽略空白','Ignore whitespace'],copyLine:['复制此行代码','Copy line'],stageHunk:['暂存此块','Stage hunk'],unstageHunk:['取消暂存此块','Unstage hunk'],whitespaceNote:['忽略空白的视图仅供查看。关闭后可逐块暂存。','Whitespace-filtered diffs are view-only. Turn it off to stage individual hunks.'],
       revertCommit:['撤销此提交','Revert commit'],revertCommitTitle:['安全撤销所选提交（Revert）','Safely revert this commit'],revertCommitWarning:['不会改写已有历史，而是创建一个新的反向提交。不能有未提交改动；若遇到冲突会自动中止，不留下冲突文件。撤销后请到状态页推送新提交。','Existing history is kept; a new inverse commit is created. Commit or stash changes first. A conflict aborts safely without leaving conflict markers. Push the new commit from Status.'],
@@ -61,7 +67,7 @@ window.__ModuleLoader__.load({
       .acgit h1{font-size:20px;font-weight:500;line-height:28px;margin:0;flex:1 0 auto}.acgit header{margin-bottom:20px}.acgit header .sub{margin-top:9px}.acgit nav{border-bottom:1px solid var(--line);margin-bottom:16px;gap:16px}
       .acgit nav button{padding:8px 2px;background:none;border:none;border-bottom:2px solid transparent;border-radius:0;color:var(--dsw-alias-label-secondary)}.acgit nav button[aria-current]{color:var(--dsw-alias-label-primary);border-color:var(--accent);font-weight:600}
       .acgit .split{display:grid;grid-template-columns:clamp(265px,30%,390px) minmax(0,1fr);margin:14px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:clamp(310px,52dvh,840px)}
-      .acgit .files,.acgit .patch{min-width:0;min-height:0;overflow:auto;padding:12px;overscroll-behavior:contain}.acgit .files{border-right:1px solid var(--line)}.acgit .files details{margin:9px 0}.acgit .files .list{gap:4px;border:0;border-radius:7px;padding:2px 4px}.acgit .files button{padding:4px 6px;font-size:13px}.acgit .files .selected{background:var(--dsw-alias-interactive-bg-active)}
+      .acgit .files,.acgit .patch{min-width:0;min-height:0;overflow:auto;padding:12px;overscroll-behavior:contain}.acgit .files{border-right:1px solid var(--line)}.acgit .files details{margin:5px 0}.acgit .files details.nested{margin-inline-start:12px;padding-inline-start:8px;border-inline-start:1px solid var(--line)}.acgit .files summary{padding:5px 2px;color:var(--dsw-alias-label-secondary);font-size:13px}.acgit .files .list{gap:4px;border:0;border-radius:7px;padding:2px 4px}.acgit .files button{padding:4px 6px;font-size:13px}.acgit .files .selected{background:var(--dsw-alias-interactive-bg-active)}
       .acgit .viewer{display:flex;flex-direction:column;min-height:0;min-width:0}.acgit .viewer>.row{padding:10px 14px;border-bottom:1px solid var(--line)}.acgit .viewer .patch{flex:1;background:var(--dsw-alias-bg-layer-1)}.acgit .placeholder{display:grid;place-items:center;text-align:center;color:var(--dsw-alias-label-secondary);padding:20px;align-content:center;gap:10px}
       .acgit .patch pre{margin:0;min-width:max-content}.acgit .patch .ok{background:color-mix(in srgb,var(--ok) 8%,transparent)}.acgit .patch .bad{background:color-mix(in srgb,var(--bad) 8%,transparent)}.acgit .composer{margin-top:16px}.acgit .composer textarea{display:block;min-height:66px}.acgit .composer .submit{margin-left:auto;color:var(--dsw-alias-label-primary-inverted);background:var(--dsw-alias-label-primary)}
       .acgit button,.acgit input,.acgit textarea{font:inherit;color:inherit;padding:6px 10px;background:var(--soft);border:1px solid var(--line);border-radius:9px;max-width:100%}.acgit textarea,.acgit input{width:100%;resize:vertical}.acgit button{cursor:pointer;overflow-wrap:anywhere}.acgit button:hover{background:var(--dsw-alias-interactive-bg-hover)}.acgit button:disabled{opacity:.48;cursor:default}.acgit button.active{color:var(--accent);border-color:currentColor;font-weight:600}.acgit .item{background:transparent;border:none;text-align:left;white-space:pre-wrap}.acgit .list{border-bottom:1px solid var(--line);padding:4px 0;flex-wrap:nowrap}.acgit summary{font-weight:600;cursor:pointer}.acgit details,.acgit section{margin:14px 0}.acgit small,.acgit .sub{color:var(--dsw-alias-label-secondary);font-size:12px}.acgit .bad{color:var(--bad)}.acgit .ok{color:var(--ok)}.acgit .accent{color:var(--accent)}.acgit pre{font:13px/1.65 monospace;tab-size:4;white-space:pre;user-select:text}.acgit .notice{padding:7px 18px;white-space:pre-wrap;max-height:18vh;overflow:auto;overflow-wrap:anywhere;background:var(--soft)}.acgit progress{width:100%;height:4px;accent-color:var(--accent)}
@@ -72,8 +78,13 @@ window.__ModuleLoader__.load({
       .acgit .hunk{border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:9px 0;min-width:max-content;background:var(--dsw-alias-bg-layer-1)}
       .acgit .hunkHead{display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--soft)}.acgit .hunkHead code{flex:1;white-space:pre;font-size:12px}.acgit .hunkHead button{min-height:24px;padding:2px 7px;font-size:12px}
       .acgit .diffLine{display:flex;align-items:baseline;font:13px/1.65 monospace;min-height:21px}.acgit .diffLine .lineText{flex:1;white-space:pre;padding:0 8px;user-select:text}
-      .acgit .diffLine .copyLine{flex:none;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-secondary);padding:0 7px;opacity:.55;font:12px monospace;min-height:0}.acgit .diffLine:hover .copyLine,.acgit .diffLine .copyLine:focus-visible{opacity:1}
+      .acgit .copyLine{flex:none;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-secondary);padding:0 7px;opacity:.55;font:12px monospace;min-height:0}.acgit .diffLine:hover .copyLine,.acgit .numberedLine:hover .copyLine,.acgit .copyLine:focus-visible{opacity:1}
       .acgit .diffLine.add{background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--ok)}.acgit .diffLine.del{background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad)}.acgit .diffLine.meta{color:var(--dsw-alias-label-secondary);font-style:italic}
+      .acgit .treePath{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.acgit .fileLabel{display:flex;align-items:flex-start;gap:6px;min-width:0;flex:1}.acgit .fileName{min-width:0;overflow-wrap:anywhere;text-align:left}.acgit .fileCode{flex:none;min-width:1.5em}
+      .acgit .hunk.compare{min-width:0}.acgit .diffCompare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0;min-width:0}.acgit .diffPane{min-width:0;overflow-x:auto;overflow-y:hidden}.acgit .diffPane+.diffPane{border-left:1px solid var(--line)}
+      .acgit .diffPaneTitle{position:sticky;top:0;z-index:1;padding:5px 10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:12px}
+      .acgit .numberedLine{display:grid;grid-template-columns:auto 1fr auto;min-width:max-content;font:12px/1.65 var(--ds-font-family-code,monospace)}.acgit .lineNumber{padding:0 7px;text-align:right;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-layer-2);user-select:none}.acgit .lineContent{padding:0 8px;white-space:pre;user-select:text}.acgit .numberedLine.add .lineContent{background:color-mix(in srgb,var(--ok) 10%,transparent)}.acgit .numberedLine.del .lineContent{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+      .acgit .fileDrawer{margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--dsw-alias-bg-layer-1);max-height:220px;overflow:auto;flex:none}.acgit .fileDrawer .row{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.acgit .fileDrawer small{color:var(--dsw-alias-label-secondary)}.acgit .autoRefresh{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-label-secondary);font-size:12px}.acgit .autoRefresh input{width:auto}.acgit .pathCommit{display:flex;gap:6px 9px;align-items:baseline;flex-wrap:wrap;width:100%;padding:6px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;background:transparent}.acgit .pathCommit:hover{background:var(--dsw-alias-interactive-bg-hover)}.acgit .pathCommit code{color:var(--accent)}.acgit .fileTools{gap:4px;margin-bottom:6px}.acgit .fileTools input{flex:1 1 130px;min-width:80px}
       @container gitpage (max-width:760px){.acgit .content{padding:20px}.acgit button{padding:5px 7px}.acgit .row{gap:5px}.acgit .split{display:flex;flex-direction:column;height:auto}.acgit .files{max-height:34dvh;border:0;border-bottom:1px solid var(--line)}.acgit .viewer{height:42dvh}.acgit nav{gap:10px}.acgit .patch pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}}
     `
     const logCss=`
@@ -156,6 +167,7 @@ window.__ModuleLoader__.load({
     function parsePatch(text){
       const normalized=(text||'').replace(/\r\n/g,'\n').replace(/\n$/,'')
       const lines=normalized?normalized.split('\n'):[],header=[],hunks=[]
+      if(normalized.length>2097152||lines.length>30000)return {header:'',hunks:[],tooLarge:true}
       let current=null
       for(const line of lines){
         if(line.startsWith('@@')){
@@ -169,13 +181,54 @@ window.__ModuleLoader__.load({
         else if(line.startsWith(' '))current.rows.push({kind:'ctx',content:line.slice(1),code:line.slice(1)})
         else current.rows.push({kind:'meta',content:line})
       }
+      for(const hunk of hunks){
+        const match=/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(hunk.header)
+        let old=Number(match?.[1]||1),next=Number(match?.[3]||1)
+        for(const row of hunk.rows){
+          if(row.kind==='ctx')row.oldLine=old++,row.newLine=next++
+          else if(row.kind==='del')row.oldLine=old++
+          else if(row.kind==='add')row.newLine=next++
+        }
+        const left=[],right=[]
+        for(let i=0;i<hunk.rows.length;){
+          if(hunk.rows[i].kind==='ctx'){
+            const row=hunk.rows[i++];left.push(row);right.push(row);continue
+          }
+          const removed=[],added=[]
+          while(i<hunk.rows.length&&hunk.rows[i].kind!=='ctx'){
+            const row=hunk.rows[i++]
+            if(row.kind==='del')removed.push(row);else if(row.kind==='add')added.push(row)
+          }
+          const n=Math.max(removed.length,added.length)
+          for(let j=0;j<n;j++){
+            left.push(removed[j]||{kind:'blank',content:''})
+            right.push(added[j]||{kind:'blank',content:''})
+          }
+        }
+        hunk.left=left;hunk.right=right
+      }
       return {header:header.join('\n'),hunks}
+    }
+    function buildFileTree(files){
+      const root={dirs:new Map(),files:[]}
+      for(const file of files){
+        const parts=file.path.split('/')
+        let node=root
+        for(const name of parts.slice(0,-1)){
+          if(!node.dirs.has(name))node.dirs.set(name,{dirs:new Map(),files:[]})
+          node=node.dirs.get(name)
+        }
+        node.files.push({...file,name:parts.at(-1)})
+      }
+      const count=node=>{node.count=node.files.length;for(const child of node.dirs.values())node.count+=count(child);return node.count}
+      count(root)
+      return root
     }
     function Panel({ctx,sessionId,GitIcon,embedded=false}) {
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([])
       const positions=R.useRef({})
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',accounts:[],notice:'',error:''}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',accounts:[],notice:'',error:'',fileHistory:null}
       const [s,set]=R.useReducer((a,b)=>({...a,...b}),{...initial,filter:''})
       const depth=s.ask||s.page||s.menu||(s.commit&&s.detail)||s.commit
       R.useLayoutEffect(()=>{pane.current.scrollTop=depth?0:positions.current[s.tab]||0},[depth,s.tab,s.data])
@@ -185,11 +238,48 @@ window.__ModuleLoader__.load({
       const draftSource=()=>data&&!data.empty?(data.staged.length?{kind:'staged',files:data.staged}:data.modified.length?{kind:'unstaged',files:data.modified}:{kind:'none',files:[]}):{kind:'none',files:[]}
       const availableDraft=()=>draftSource().files.length>0
       const lifetime=R.useRef(null)
+      const [showGraph,setShowGraph]=R.useState(true)
+      const [treeMode,setTreeMode]=R.useState(true)
+      const [autoRefresh,setAutoRefresh]=R.useState(false)
+      const [sideBySide,setSideBySide]=R.useState(true)
+      const refreshLock=R.useRef(false)
+      const layout=R.useMemo(()=>layoutGraph(s.tab==='history'?s.rows:[]),[s.tab,s.rows])
+      const autoPaused=!!(s.ask||s.page||s.menu||s.commit||s.detail)
       R.useEffect(()=>{
         let alive=true
         queueMicrotask(()=>{if(alive&&sessionId)open()})
         return ()=>{alive=false;lifetime.current?.abort()}
       },[sessionId])
+      R.useEffect(()=>{
+        if(!autoRefresh||!sessionId||!data||data.empty)return
+        let timer
+        let active=false
+        const run=async()=>{
+          if(!active||autoPaused||lock.current||refreshLock.current||document.visibilityState!=='visible')return
+          const focused=document.activeElement
+          const typing=focused&&(focused.tagName==='TEXTAREA'||focused.tagName==='SELECT'||focused.isContentEditable||(focused.tagName==='INPUT'&&!['checkbox','radio','button','submit'].includes(focused.type)))
+          if(typing&&pane.current?.contains(focused))return
+          refreshLock.current=true
+          try{
+            const latest=await call({action:'status'},s.repo,s.workspace)
+            if(active&&!lock.current&&latest.root===data.root){
+              set({data:latest})
+              if(s.tab==='branches'||s.tab==='history'){
+                const listing=await call({action:s.tab,...(s.tab==='history'?{mode:'graph',limit:150}:{})},s.repo,s.workspace)
+                if(active&&!lock.current){
+                  if(s.tab==='history')set({rows:listing.rows,more:listing.more})
+                  else set({rows:listing})
+                }
+              }
+            }
+          }catch{}finally{refreshLock.current=false}
+        }
+        const start=()=>{clearInterval(timer);active=true;timer=setInterval(run,15000)}
+        const stop=()=>{active=false;clearInterval(timer)}
+        const visibility=()=>{if(document.visibilityState==='visible'){void run();start()}else stop()}
+        start();document.addEventListener('visibilitychange',visibility)
+        return ()=>{stop();document.removeEventListener('visibilitychange',visibility)}
+      },[autoRefresh,sessionId,s.repo,s.workspace,data?.root,autoPaused,s.tab])
       async function call(request,repo=s.repo,workspace=s.workspace) {
         const r=await ctx.connection.rpc.call('/api','branchlight-git/operate',{sessionId,request:{repo,workspace,...request}},lifetime.current?.signal)
         if (!r.ok) throw Error(r.error.message)
@@ -203,9 +293,7 @@ window.__ModuleLoader__.load({
         try {await fn()} catch(e) {set({error:e.message,ask:null})}
         finally {lock.current=false;set({busy:false})}
       }
-      const closed={ask:null,menu:null,detail:null,commit:null,page:null,typed:''}
-      const [showGraph,setShowGraph]=R.useState(true)
-      const layout=R.useMemo(()=>layoutGraph(s.tab==='history'?s.rows:[]),[s.tab,s.rows])
+      const closed={ask:null,menu:null,detail:null,commit:null,page:null,typed:'',fileHistory:null}
       async function refresh(tab=s.tab,repo=s.repo,workspace=s.workspace){
         const next=await call({action:'status'},repo,workspace)
         if(next.empty) tab='status'
@@ -257,13 +345,15 @@ window.__ModuleLoader__.load({
           const files=action==='show'?s.commit.files:request.staged?data.staged:data.modified
           const entry=action==='diff'?(request.staged?data.staged:data.modified).find(f=>f.path===path):null
           const text=await call(request)
+          const parsed=parsePatch(text)
           hunkRefs.current=[]
           set({detail:null})
-          return set({changeIndex:0,detail:{title:path||value,text,path,value,staged:request.staged,canEdit:path&&!files.some(f=>f.path===path&&f.code==='D'),action,ignoreWhitespace:request.ignoreWhitespace===true,code:entry?.code||null,patchable:action==='diff'&&entry?.code==='M'&&!request.ignoreWhitespace,hunks:parsePatch(text)}})
+          return set({changeIndex:0,fileHistory:null,detail:{title:path||value,text,path,value,staged:request.staged,canEdit:path&&!files.some(f=>f.path===path&&f.code==='D'),action,ignoreWhitespace:request.ignoreWhitespace===true,code:entry?.code||null,patchable:action==='diff'&&entry?.code==='M'&&!request.ignoreWhitespace&&!parsed.tooLarge,hunks:parsed}})
         }
         if(action==='commitInfo'){
           const text=await call(request),files=await call({action:'commitFiles',value})
-          return set({commit:{hash:value,text,files},name:''})
+          if(s.tab!=='history'){const page=await call({action:'history',mode:'graph',limit:150});set({rows:page.rows,more:page.more,tab:'history'})}
+          return set({commit:{hash:value,text,files},name:'',detail:null,fileHistory:null})
         }
         set({ask:null})
         let result
@@ -294,6 +384,12 @@ window.__ModuleLoader__.load({
         set(closed)
         await refresh(tab)
       })}
+      const openFileHistory=path=>task(async()=>{
+        if(s.fileHistory?.path===path){set({fileHistory:null});return}
+        set({fileHistory:{path,rows:null,error:''}})
+        try{const rows=await call({action:'fileHistory',path});set({fileHistory:{path,rows,error:''}})}
+        catch(e){set({fileHistory:{path,rows:[],error:e.message}})}
+      })
       const btn=(text,onClick,disabled=false,cls='',title=text)=>h('button',{type:'button',title,disabled:busy||disabled,onClick,className:cls},text)
       const row=(...children)=>h('div',{className:'row'},...children)
       const grow=text=>h('strong',{className:'grow clip',title:text},text)
@@ -342,10 +438,38 @@ window.__ModuleLoader__.load({
           s.available?btn(t(s.accounts.length>0?'addAccount':'githubLogin'),()=>ask('githubLogin')):!busy&&h('p',null,t('gcm'))),btn(t('credentialManager'),()=>load(s.tab,{action:'credentialManager'})))}
       function changes(k,files){
         const staged=k==='staged',action=staged?'unstage':'stage'
-        const render=f=>h('div',{key:f.path,className:'row list'+(s.detail?.path===f.path&&s.detail.staged===staged?' selected':'')},h('code',{className:staged?'ok':k==='conflict'||f.code==='D'?'bad':'accent'},f.code),
-          btn(f.path,()=>load(s.tab,{action:'diff',path:f.path,staged}),false,'grow item'),
+        const render=(f,label=f.path)=>h('div',{key:f.path,className:'row list'+(s.detail?.path===f.path&&s.detail.staged===staged?' selected':'')},h('code',{className:staged?'ok':k==='conflict'||f.code==='D'?'bad':'accent'},f.code),
+          btn(label,()=>load(s.tab,{action:'diff',path:f.path,staged}),false,'grow item',f.path),
           btn('···',()=>menu({k,...f}),false,'',t('actions')+' · '+f.path),
           btn(staged?'−':'＋',()=>k==='conflict'?ask(action,undefined,{path:f.path}):load(s.tab,{action,path:f.path}),false,'',t(action)+' · '+f.path))
+        if(treeMode){
+          const tree=buildFileTree([...files].sort((a,b)=>a.path.localeCompare(b.path)).slice(0,s.limit))
+          const dirRows=(node,base='')=>{
+            const output=[]
+            for(const [name,child] of node.dirs){
+              const dirPath=base?base+'/'+name:name,disabled=!!s.filter||!!data.conflict.length||k==='conflict'||child.count>500
+              output.push(
+                h('details',{key:dirPath,open:true,className:base?'nested':''},
+                  h('summary',null,
+                    h('span',{className:'grow'},name+'/'),
+                    row(
+                      child.count>500&&h('small',{className:'sub'},t('treeLimit')),
+                      btn(staged?'−':'＋',e=>{
+                        e.preventDefault();e.stopPropagation()
+                        load(s.tab,{action:staged?'unstage':'stage',path:dirPath})
+                      },disabled,'',t(staged?'unstageDir':'stageDir')+' · '+dirPath),
+                    ),
+                  ),
+                  dirRows(child,dirPath),
+                ),
+              )
+            }
+            for(const file of node.files)output.push(render(file,file.name))
+            return output
+          }
+          return h('details',{key:k,open:true},h('summary',{className:k==='conflict'?'bad':''},t(k)+' · '+files.length),
+            ...dirRows(tree),files.length>s.limit&&btn(t('more'),()=>set({limit:s.limit+100})))
+        }
         const groups=new Map()
         for(const f of files){
           const folder=k==='untracked'&&f.path.includes('/')?f.path.split('/')[0]+'/':''
@@ -354,7 +478,7 @@ window.__ModuleLoader__.load({
         }
         return h('details',{key:k,open:true},h('summary',{className:k==='conflict'?'bad':''},t(k)+' · '+files.length),
           ...Array.from(groups,([folder,list])=>{
-            const slice=list.slice(0,s.limit).map(render)
+            const slice=list.slice(0,s.limit).map(f=>render(f))
             if(list.length>s.limit)slice.push(btn(t('more'),()=>set({limit:s.limit+100})))
             return folder?h('details',{className:'nested',key:folder},h('summary',null,folder+' · '+list.length),slice):slice
           }))
@@ -369,7 +493,7 @@ window.__ModuleLoader__.load({
           data.merging&&h('section',null,grow(t(blocked?'merging':'pending')),btn(t('abortMerge'),()=>ask('abortMerge'),false,'bad')),
           changed&&h('div',{className:'row toolbar'},grow(t('changes')),btn(t('stageAll'),()=>ask('stage'),blocked||!(data.modified.length+data.untracked.length)||!!s.filter),btn(t('unstageAll'),()=>ask('unstage'),blocked||!data.staged.length||!!s.filter),data.modified.length>0&&btn(t('revertAll'),()=>ask('revertAll'),blocked||!!s.filter,'bad')),
           !changed&&!data.merging?h('section',{className:'placeholder'},h('strong',{className:'ok'},'✓ '+t('clean')),btn(t('history'),()=>load('history'))):
-            h('div',{className:'split'},h('div',{className:'files'},input('filter','filter'),s.filter&&h('small',null,t('filtered')),
+            h('div',{className:'split'},h('div',{className:'files'},h('div',{className:'row fileTools'},input('filter','filter'),btn(t('tree'),()=>setTreeMode(true),false,treeMode?'active':''),btn(t('flat'),()=>setTreeMode(false),false,!treeMode?'active':'')),s.filter&&h('small',null,t('filtered')),
               groups.map(([k,files])=>files.length?changes(k,files):null),!groups.some(([,files])=>files.length)&&h('p',null,t('none'))),preview()),
           (data.staged.length>0||data.merging||data.lastMessage)&&h('details',{className:'composer',open:!!data.staged.length||data.merging},h('summary',null,t('commit')+' · '+data.staged.length),h('section',null,
             h('textarea',{rows:2,disabled:busy,placeholder:t('message'),'aria-label':t('message'),value:s.msg,onChange:e=>set({msg:e.target.value})}),
@@ -486,23 +610,49 @@ window.__ModuleLoader__.load({
         if(!d)return h('div',{className:'placeholder'},h('strong',null,t('preview')),h('span',null,busy?t('busy'):t('choose')))
         const parsed=d.hunks||parsePatch(d.text||''),hunks=parsed.hunks||[]
         const index=Math.min(s.changeIndex,Math.max(0,hunks.length-1))
+        const locale=ctx.locale.getLocale().active
         const move=step=>{if(hunks.length)set({changeIndex:Math.max(0,Math.min(hunks.length-1,index+step))})}
         const toggleWhitespace=()=>load(s.tab,{action:d.action||'diff',value:d.value,path:d.path,staged:d.staged,ignoreWhitespace:!d.ignoreWhitespace})
-        return h('div',{className:'viewer'},row(grow(d.title),d.path&&copy(d.path),d.canEdit&&btn(t('currentFile'),()=>load(s.tab,{action:'edit',path:d.path}))),
+        const copyLineButton=code=>h('button',{type:'button',className:'copyLine',title:t('copyLine'),'aria-label':t('copyLine'),onClick:()=>copyValue(code,'copyLine')},'⧉')
+        const unifiedRow=(row,j)=>h('div',{key:j,className:'diffLine '+(row.kind==='add'?'add':row.kind==='del'?'del':row.kind==='meta'?'meta':'')},
+          h('span',{className:'lineNumber'},row.oldLine??row.newLine??''),h('span',{className:'lineText'},row.content||' '),row.code!==undefined&&copyLineButton(row.code))
+        const sideRow=(row,side,key)=>{
+          const kind=row.kind==='add'?'add':row.kind==='del'?'del':''
+          return h('div',{key,className:'numberedLine '+kind},h('span',{className:'lineNumber'},(side==='left'?row.oldLine:row.newLine)??''),h('span',{className:'lineContent'},row.content||' '),row.code!==undefined&&copyLineButton(row.code))
+        }
+        const hunkView=(hunk,i)=>{
+          const meta=hunk.rows.filter(row=>row.kind==='meta')
+          return h('div',{key:i,className:'hunk'+(sideBySide?' compare':''),ref:el=>{if(el)hunkRefs.current[i]=el;else delete hunkRefs.current[i]}},
+            h('div',{className:'hunkHead'},h('code',null,hunk.header),d.patchable&&btn(t(d.staged?'unstageHunk':'stageHunk'),()=>load(s.tab,{action:'stageHunk',path:d.path,staged:!!d.staged,hunk:i}),false,'active')),
+            sideBySide?h(R.Fragment,null,
+              h('div',{className:'diffCompare'},
+                h('div',{className:'diffPane','aria-label':t('leftSide')},h('div',{className:'diffPaneTitle'},t('leftSide')),(hunk.left||[]).map((row,j)=>sideRow(row,'left','l'+j))),
+                h('div',{className:'diffPane','aria-label':t('rightSide')},h('div',{className:'diffPaneTitle'},t('rightSide')),(hunk.right||[]).map((row,j)=>sideRow(row,'right','r'+j)))),
+              meta.map((row,j)=>h('div',{key:'m'+j,className:'diffLine meta'},h('span',{className:'lineText'},row.content))))
+              :hunk.rows.map((row,j)=>unifiedRow(row,j)))
+        }
+        const history=s.fileHistory?.path===d.path?s.fileHistory:null
+        const historyPanel=history&&h('div',{className:'fileDrawer'},
+          h('div',{className:'row'},h('strong',{className:'grow',title:history.path},t('lineHistory')+' · '+history.path),btn(t('close'),()=>set({fileHistory:null}))),
+          history.rows===null?h('p',null,t('busy')):history.error?h('p',{className:'bad'},history.error):history.rows.length===0?h('p',{className:'sub'},t('noFileHistory')):history.rows.map(row=>{
+            const date=new Date(row.time),valid=Number.isFinite(date.getTime())
+            return h('button',{key:row.hash,type:'button',className:'pathCommit',disabled:busy,onClick:()=>load(s.tab,{action:'commitInfo',value:row.hash})},
+              h('code',null,row.hash.slice(0,8)),h('span',null,row.subject),h('small',null,'· '+row.author+' · '+(valid?relativeTime(row.time,locale):'')))
+          }))
+        const content=!d.text?h('pre',null,t('nodiff')):parsed.tooLarge?h('div',{className:'placeholder'},t('diffTooLarge')):hunks.length===0?
+          h('pre',null,d.text.split('\n').map((x,i)=>h('div',{key:i,className:x.startsWith('+')?'ok':x.startsWith('-')?'bad':x.startsWith('@@')?'accent':''},x||' '))):
+          h(R.Fragment,null,parsed.header.trim()?h('pre',{className:'diffHeader'},parsed.header):null,hunks.map(hunkView))
+        return h('div',{className:'viewer'},row(grow(d.title),d.path&&copy(d.path),d.path&&btn(t('lineHistory'),()=>openFileHistory(d.path),false,s.fileHistory?.path===d.path?'active':''),d.canEdit&&btn(t('currentFile'),()=>load(s.tab,{action:'edit',path:d.path}))),
           h('div',{className:'diffTools row'},
             btn('↑ '+t('prevChange'),()=>move(-1),!hunks.length||index<=0),
             btn('↓ '+t('nextChange'),()=>move(1),!hunks.length||index>=hunks.length-1),
             hunks.length>0&&h('small',{className:'count'},(index+1)+' / '+hunks.length),
+            btn(t('sideBySide'),()=>setSideBySide(true),false,sideBySide?'active':''),
+            btn(t('unified'),()=>setSideBySide(false),false,!sideBySide?'active':''),
             btn(t('ignoreWhitespace'),toggleWhitespace,false,d.ignoreWhitespace?'active':'')),
           d.ignoreWhitespace&&d.code==='M'&&h('small',null,t('whitespaceNote')),
-          h('div',{className:'patch',key:d.title+String(d.staged),tabIndex:0,'aria-label':t('preview')},
-            !d.text?h('pre',null,t('nodiff')):hunks.length===0?h('pre',null,d.text.split('\n').map((x,i)=>h('div',{key:i,className:x.startsWith('+')?'ok':x.startsWith('-')?'bad':x.startsWith('@@')?'accent':''},x||' '))):
-              h(R.Fragment,null,parsed.header.trim()?h('pre',{className:'diffHeader'},parsed.header):null,
-                hunks.map((hunk,i)=>h('div',{key:i,className:'hunk',ref:el=>{if(el)hunkRefs.current[i]=el;else delete hunkRefs.current[i]}},
-                  h('div',{className:'hunkHead'},h('code',null,hunk.header),d.patchable&&btn(t(d.staged?'unstageHunk':'stageHunk'),()=>load(s.tab,{action:'stageHunk',path:d.path,staged:!!d.staged,hunk:i}),false,'active')),
-                  hunk.rows.map((line,j)=>h('div',{key:j,className:'diffLine '+(line.kind==='add'?'add':line.kind==='del'?'del':line.kind==='meta'?'meta':'')},
-                    h('span',{className:'lineText'},line.content||' '),
-                    line.code!==undefined&&h('button',{type:'button',className:'copyLine',title:t('copyLine'),'aria-label':t('copyLine'),onClick:()=>copyValue(line.code,'copyLine')},'⧉'))))))))
+          historyPanel,
+          h('div',{className:'patch',key:d.title+String(d.staged),tabIndex:0,'aria-label':t('preview')},content))
       }
       function body() {
         if(s.ask)return review()
@@ -520,13 +670,15 @@ window.__ModuleLoader__.load({
       }},h('style',null,css),h('div',{className:wide?'content wide':'content'},
           h('header',null,row(h('h1',null,t('title')),
             sessionId&&!s.ask&&btn(t('repositories'),()=>task(async()=>{const info=await call({action:'repositories'});if(info.workspace!==s.workspace)set({...initial,data:null});set({...closed,...info,page:'repositories'})})),
-            sessionId&&!s.ask&&btn(t('identity'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),!embedded&&btn(t('chat'),()=>ctx.layout.selectPanel(null))),
+            sessionId&&!s.ask&&btn(t('identity'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),
+            sessionId&&!s.ask&&h('label',{className:'autoRefresh',title:t('refreshPaused')},h('input',{type:'checkbox',checked:autoRefresh,disabled:busy,onChange:e=>setAutoRefresh(e.target.checked)}),t('autoRefresh')+' · '+t('refreshSeconds',{seconds:15})),
+            !embedded&&btn(t('chat'),()=>ctx.layout.selectPanel(null))),
             data&&h('div',{className:'row sub'},h('span',{className:'grow clip',title:data.root},data.root),data.branch&&h('strong',{className:'accent'},data.branch),data.upstream&&h('span',null,data.upstream,'  ↑ ',data.ahead,'  ↓ ',data.behind))),
           depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','history','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           sessionId?body():h('section',{className:'placeholder'},t('selectSession'))))
     }
-    return {inject:['slots','locale','connection','layout'],parsePatch,apply(ctx){
+    return {inject:['slots','locale','connection','layout'],parsePatch,buildFileTree,Panel,apply(ctx){
       for(const [i,lang] of ['zh','en'].entries())ctx.effect(()=>ctx.locale.register('branchlightGit',lang,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))))
       const id='branchlight-git',t=ctx.locale.bind('branchlightGit')
       function WorkspaceGit({useSessions}){

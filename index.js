@@ -9,7 +9,7 @@ import { join, relative, resolve, sep } from 'node:path'
 export const inject = ['connection', 'webServer', 'sessions', 'workingDirectory', 'sandboxPolicy', 'tools','agents','llm']
 
 const endpoint = 'branchlight-git/operate'
-const reads = ['repositories','status','diff','branches','history','show','commitFiles','commitInfo']
+const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo']
 const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','stash','pop','tag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
@@ -113,7 +113,7 @@ export function apply(ctx) {
         repo: { type: 'string', description: 'Workspace-relative repository root, default dot.' },
         offset: {type:'integer',minimum:0,description:'History offset.'},
         limit: {type:'integer',minimum:1,maximum:150,description:'History page size.'},
-        path: { type: 'string', description: 'For diff: repository-relative file from status.' },
+        path: { type: 'string', description: 'For diff or fileHistory: repository-relative file from status.' },
         staged: { type: 'boolean', description: 'For diff: inspect staged changes.' },
         value: { type: 'string', description: 'For show: full commit hash from history.' },
       },
