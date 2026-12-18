@@ -26,6 +26,10 @@ window.__ModuleLoader__.load({
       stage:['暂存','Stage'],unstage:['取消暂存','Unstage'],stageAll:['暂存全部','Stage all'],unstageAll:['全部取消暂存','Unstage all'],
       clean:['工作区干净','Working tree clean'],commit:['提交更改','Commit'],message:['填写提交说明，仅提交已暂存的文件','Describe the staged changes'],
       commitPush:['提交并推送','Commit & push'],commitPushTarget:['远程推送目标','Remote destination'],commitPushWarning:['确认后会先创建本地提交，再立即推送到远程分支。请核对提交说明、暂存文件、分支和地址；推送成功后远程分支会被更新。','After confirmation, a local commit will be created and immediately pushed. Check the message, staged files, branch and address; the remote branch will be updated on success.'],commitPushFailure:['如果推送失败，本地提交会保留，可在状态页点击推送重试。','If pushing fails, the local commit is kept and can be pushed again from Status.'],
+      prevChange:['上一处改动','Previous change'],nextChange:['下一处改动','Next change'],ignoreWhitespace:['忽略空白','Ignore whitespace'],copyLine:['复制此行代码','Copy line'],stageHunk:['暂存此块','Stage hunk'],unstageHunk:['取消暂存此块','Unstage hunk'],whitespaceNote:['忽略空白的视图仅供查看。关闭后可逐块暂存。','Whitespace-filtered diffs are view-only. Turn it off to stage individual hunks.'],
+      revertCommit:['撤销此提交','Revert commit'],revertCommitTitle:['安全撤销所选提交（Revert）','Safely revert this commit'],revertCommitWarning:['不会改写已有历史，而是创建一个新的反向提交。不能有未提交改动；若遇到冲突会自动中止，不留下冲突文件。撤销后请到状态页推送新提交。','Existing history is kept; a new inverse commit is created. Commit or stash changes first. A conflict aborts safely without leaving conflict markers. Push the new commit from Status.'],
+      revertBlocked:['请先提交或储藏当前改动，再撤销此提交。','Commit or stash current changes before reverting.'],
+      revertUnsupported:['初始提交或合并提交暂不支持此操作。','Initial and merge commits are not supported here.'],
       undoCommit:['撤回上次提交','Undo last commit'],undoTarget:['撤回最近一次提交','Undo latest commit'],undoRoot:['首次提交没有上一条提交，无法撤回。','The first commit has no earlier commit to return to.'],
       undoWarning:['将撤回最近一次本地提交，改动会保留在工作区并取消暂存。','The latest local commit will be undone. Its changes stay in the working tree, unstaged.'],undoRemote:['不会修改远程仓库。如果这次提交已经推送，请先与协作者确认，再处理远端历史。','The remote is not changed. If already pushed, coordinate before updating remote history.'],undoDirty:['当前已暂存的改动也会取消暂存，但内容不会丢失。','Currently staged changes will be unstaged too; their content is preserved.'],
       fetch:['获取','Fetch'],pull:['拉取（快进）','Pull (fast-forward)'],push:['推送','Push'],stash:['储藏已跟踪改动','Stash tracked changes'],pop:['弹出','Pop'],
@@ -63,6 +67,13 @@ window.__ModuleLoader__.load({
       .acgit button,.acgit input,.acgit textarea{font:inherit;color:inherit;padding:6px 10px;background:var(--soft);border:1px solid var(--line);border-radius:9px;max-width:100%}.acgit textarea,.acgit input{width:100%;resize:vertical}.acgit button{cursor:pointer;overflow-wrap:anywhere}.acgit button:hover{background:var(--dsw-alias-interactive-bg-hover)}.acgit button:disabled{opacity:.48;cursor:default}.acgit button.active{color:var(--accent);border-color:currentColor;font-weight:600}.acgit .item{background:transparent;border:none;text-align:left;white-space:pre-wrap}.acgit .list{border-bottom:1px solid var(--line);padding:4px 0;flex-wrap:nowrap}.acgit summary{font-weight:600;cursor:pointer}.acgit details,.acgit section{margin:14px 0}.acgit small,.acgit .sub{color:var(--dsw-alias-label-secondary);font-size:12px}.acgit .bad{color:var(--bad)}.acgit .ok{color:var(--ok)}.acgit .accent{color:var(--accent)}.acgit pre{font:13px/1.65 monospace;tab-size:4;white-space:pre;user-select:text}.acgit .notice{padding:7px 18px;white-space:pre-wrap;max-height:18vh;overflow:auto;overflow-wrap:anywhere;background:var(--soft)}.acgit progress{width:100%;height:4px;accent-color:var(--accent)}
       .acgit input[type=checkbox]{width:auto;accent-color:var(--accent)}.acgit label{display:flex;align-items:center;gap:6px;margin:8px 0}.acgit section{padding:12px;border:1px solid var(--line);border-radius:12px}.acgit section>:not(:first-child){margin-top:9px}.acgit .mono{font:13px/1.65 monospace;white-space:pre-wrap;user-select:text}.acgit .nested{padding-left:14px;border-left:2px solid var(--line)}.acgit .wrap{overflow-wrap:anywhere;white-space:pre-wrap}.acgit .row.list .grow{overflow-wrap:anywhere}.acgit .row.list button{flex-shrink:0}.acgit .row.list button.grow{flex-shrink:1}.acgit code{user-select:text}.acgit .box{background:var(--soft);padding:10px;border-radius:9px}.acgit button:focus-visible{outline:2px solid var(--accent)}
       .acgit .list code{max-width:40%;overflow:auto}.acgit .sub,.acgit .mono{overflow-wrap:anywhere}.acgit .notice{border-radius:8px;margin:10px 0}.acgit .toolbar{margin:10px 0}.acgit .standalone>.viewer{height:65dvh}
+      .acgit .diffTools{gap:5px;padding-bottom:4px}.acgit .diffTools .count{margin-left:auto;color:var(--dsw-alias-label-secondary);font-size:12px}
+      .acgit .diffHeader{margin:0 0 8px;color:var(--dsw-alias-label-secondary);white-space:pre;min-width:max-content}
+      .acgit .hunk{border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:9px 0;min-width:max-content;background:var(--dsw-alias-bg-layer-1)}
+      .acgit .hunkHead{display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--soft)}.acgit .hunkHead code{flex:1;white-space:pre;font-size:12px}.acgit .hunkHead button{min-height:24px;padding:2px 7px;font-size:12px}
+      .acgit .diffLine{display:flex;align-items:baseline;font:13px/1.65 monospace;min-height:21px}.acgit .diffLine .lineText{flex:1;white-space:pre;padding:0 8px;user-select:text}
+      .acgit .diffLine .copyLine{flex:none;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-secondary);padding:0 7px;opacity:.55;font:12px monospace;min-height:0}.acgit .diffLine:hover .copyLine,.acgit .diffLine .copyLine:focus-visible{opacity:1}
+      .acgit .diffLine.add{background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--ok)}.acgit .diffLine.del{background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad)}.acgit .diffLine.meta{color:var(--dsw-alias-label-secondary);font-style:italic}
       @container gitpage (max-width:760px){.acgit .content{padding:20px}.acgit button{padding:5px 7px}.acgit .row{gap:5px}.acgit .split{display:flex;flex-direction:column;height:auto}.acgit .files{max-height:34dvh;border:0;border-bottom:1px solid var(--line)}.acgit .viewer{height:42dvh}.acgit nav{gap:10px}.acgit .patch pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}}
     `
     const logCss=`
@@ -142,14 +153,33 @@ window.__ModuleLoader__.load({
       rememberedRepos.set(sessionId,{workspace,repo})
       try{localStorage.setItem(repoKey(sessionId),JSON.stringify({workspace,repo}))}catch{}
     }
+    function parsePatch(text){
+      const normalized=(text||'').replace(/\r\n/g,'\n').replace(/\n$/,'')
+      const lines=normalized?normalized.split('\n'):[],header=[],hunks=[]
+      let current=null
+      for(const line of lines){
+        if(line.startsWith('@@')){
+          const m=/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line)
+          if(!m)continue
+          current={header:line,rows:[]};hunks.push(current);continue
+        }
+        if(!current){header.push(line);continue}
+        if(line.startsWith('+'))current.rows.push({kind:'add',content:line.slice(1),code:line.slice(1)})
+        else if(line.startsWith('-'))current.rows.push({kind:'del',content:line.slice(1),code:line.slice(1)})
+        else if(line.startsWith(' '))current.rows.push({kind:'ctx',content:line.slice(1),code:line.slice(1)})
+        else current.rows.push({kind:'meta',content:line})
+      }
+      return {header:header.join('\n'),hunks}
+    }
     function Panel({ctx,sessionId,GitIcon,embedded=false}) {
       const t = ctx.locale.bind('branchlightGit')
-      const lock=R.useRef(false), pane=R.useRef(null)
+      const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([])
       const positions=R.useRef({})
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',accounts:[],notice:'',error:''}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',accounts:[],notice:'',error:''}
       const [s,set]=R.useReducer((a,b)=>({...a,...b}),{...initial,filter:''})
       const depth=s.ask||s.page||s.menu||(s.commit&&s.detail)||s.commit
       R.useLayoutEffect(()=>{pane.current.scrollTop=depth?0:positions.current[s.tab]||0},[depth,s.tab,s.data])
+      R.useEffect(()=>{if(s.detail)hunkRefs.current[s.changeIndex]?.scrollIntoView({block:'nearest',inline:'nearest'})},[s.changeIndex,s.detail])
       const data=s.data, busy=s.busy
       const changed=data && !data.empty && ['modified','staged','conflict','untracked'].some(k=>data[k].length)
       const draftSource=()=>data&&!data.empty?(data.staged.length?{kind:'staged',files:data.staged}:data.modified.length?{kind:'unstaged',files:data.modified}:{kind:'none',files:[]}):{kind:'none',files:[]}
@@ -225,8 +255,11 @@ window.__ModuleLoader__.load({
         const {action,value,path}=request
         if(action==='diff'||action==='show'){
           const files=action==='show'?s.commit.files:request.staged?data.staged:data.modified
+          const entry=action==='diff'?(request.staged?data.staged:data.modified).find(f=>f.path===path):null
+          const text=await call(request)
+          hunkRefs.current=[]
           set({detail:null})
-          return set({detail:{title:path||value,text:await call(request),path,staged:request.staged,canEdit:path&&!files.some(f=>f.path===path&&f.code==='D')}})
+          return set({changeIndex:0,detail:{title:path||value,text,path,value,staged:request.staged,canEdit:path&&!files.some(f=>f.path===path&&f.code==='D'),action,ignoreWhitespace:request.ignoreWhitespace===true,code:entry?.code||null,patchable:action==='diff'&&entry?.code==='M'&&!request.ignoreWhitespace,hunks:parsePatch(text)}})
         }
         if(action==='commitInfo'){
           const text=await call(request),files=await call({action:'commitFiles',value})
@@ -241,7 +274,7 @@ window.__ModuleLoader__.load({
           if(action==='commitPush'&&e.message.includes('本地提交已成功'))set({msg:'',amending:false})
           throw e
         }
-        set({notice:t(action)+' · '+t('done')})
+        set({notice:t(action==='stageHunk'&&request.staged?'unstageHunk':action)+' · '+t('done')})
         if(action==='remoteSave'){
           set({remote:null,remoteUrl:'',notice:t('savedRemote')})
           const next=await call({action:'status'})
@@ -271,7 +304,8 @@ window.__ModuleLoader__.load({
       }})
       function ask(action,value,extra={}) {remember();set({ask:{action,value,...extra},typed:'',notice:'',error:''})}
       function menu(item){remember();set({menu:item,error:'',notice:'',name:''})}
-      const copy=(text,label='copy')=>btn(t(label),()=>task(async()=>{await navigator.clipboard.writeText(text);set({notice:t(label)+' ✓'})}))
+      const copyValue=(text,label='copy')=>task(async()=>{await navigator.clipboard.writeText(text);set({notice:t(label)+' ✓'})})
+      const copy=(text,label='copy')=>btn(t(label),()=>copyValue(text,label))
       const check=(key,fn,checked)=>h('label',null,h('input',{type:'checkbox',checked,disabled:busy,onChange:e=>fn(e.target.checked)}),t(key))
       function picker(){
         return h(R.Fragment,null,h('strong',null,t('repositories')),h('p',{className:'mono'},s.workspace),
@@ -403,7 +437,10 @@ window.__ModuleLoader__.load({
       }
       function commitView(){
         const {hash,text,files}=s.commit
-        return h(R.Fragment,null,row(copy(hash,'hash'),btn(t('all'),()=>load(s.tab,{action:'show',value:hash}))),h('div',{className:'mono box'},text),
+        const target=layout.graph.find(item=>item.record.hash===hash)
+        const unsupported=!target||target.record.parents.length!==1
+        const blocked=unsupported||data.staged.length>0||data.modified.length>0||data.merging||data.conflict.length>0
+        return h(R.Fragment,null,row(copy(hash,'hash'),btn(t('all'),()=>load(s.tab,{action:'show',value:hash})),btn(t('revertCommit'),()=>ask('revertCommit',hash),blocked,'active',blocked?t(unsupported?'revertUnsupported':'revertBlocked'):t('revertCommit'))),h('div',{className:'mono box'},text),
           h('details',null,h('summary',null,t('actions')),h('section',null,input('name','name'),row(...['stay','tag'].map(k=>btn(t(k),()=>ask(k==='stay'?'create':'tag',s.name.trim(),{hash}),!s.name.trim()))),h('strong',null,t('reset')),row(...['soft','mixed'].map(mode=>btn(t(mode),()=>ask('reset',undefined,{hash,mode}),data.merging,'bad'))))),
           h('p',null,t('files')+' · '+files.length),files.map(f=>h('div',{key:f.path,className:'row list'},h('code',null,f.code),btn(f.path,()=>load(s.tab,{action:'show',value:hash,path:f.path}),false,'item grow'))))
       }
@@ -417,7 +454,8 @@ window.__ModuleLoader__.load({
         const direction=a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
         const label=a==='merge'&&mode!=='ff-only'?mode:a==='create'&&(mode==='stay'||hash)?'stay':a==='stash'&&includeUntracked?'saveStash':a
         return h('section',null,h('strong',null,t('review')+' · '+t(label)),
-          !['githubLogin','draft','githubLogout','remoteSave','push','undoCommit','commitPush'].includes(a)&&h('div',{className:'mono box'},direction),
+          !['githubLogin','draft','githubLogout','remoteSave','push','undoCommit','commitPush','revertCommit'].includes(a)&&h('div',{className:'mono box'},direction),
+          a==='revertCommit'&&h('div',null,h('strong',null,t('revertCommitTitle')),h('div',{className:'mono box'},value),h('p',null,t('revertCommitWarning'))),
           a==='commitPush'&&h('div',null,h('strong',null,t('message')),h('div',{className:'mono box'},value),
             h('strong',null,t('commitPushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+s.remote.address),
             h('p',{className:'bad'},t('commitPushWarning')),h('p',{className:'sub'},t('commitPushFailure'))),
@@ -446,8 +484,25 @@ window.__ModuleLoader__.load({
       function preview(){
         const d=s.detail
         if(!d)return h('div',{className:'placeholder'},h('strong',null,t('preview')),h('span',null,busy?t('busy'):t('choose')))
+        const parsed=d.hunks||parsePatch(d.text||''),hunks=parsed.hunks||[]
+        const index=Math.min(s.changeIndex,Math.max(0,hunks.length-1))
+        const move=step=>{if(hunks.length)set({changeIndex:Math.max(0,Math.min(hunks.length-1,index+step))})}
+        const toggleWhitespace=()=>load(s.tab,{action:d.action||'diff',value:d.value,path:d.path,staged:d.staged,ignoreWhitespace:!d.ignoreWhitespace})
         return h('div',{className:'viewer'},row(grow(d.title),d.path&&copy(d.path),d.canEdit&&btn(t('currentFile'),()=>load(s.tab,{action:'edit',path:d.path}))),
-          h('div',{className:'patch',key:d.title+String(d.staged),tabIndex:0,'aria-label':t('preview')},h('pre',null,(d.text||t('nodiff')).split('\n').map((x,i)=>h('div',{key:i,className:x.startsWith('+')?'ok':x.startsWith('-')?'bad':x.startsWith('@@')?'accent':''},x||' ')))))
+          h('div',{className:'diffTools row'},
+            btn('↑ '+t('prevChange'),()=>move(-1),!hunks.length||index<=0),
+            btn('↓ '+t('nextChange'),()=>move(1),!hunks.length||index>=hunks.length-1),
+            hunks.length>0&&h('small',{className:'count'},(index+1)+' / '+hunks.length),
+            btn(t('ignoreWhitespace'),toggleWhitespace,false,d.ignoreWhitespace?'active':'')),
+          d.ignoreWhitespace&&d.code==='M'&&h('small',null,t('whitespaceNote')),
+          h('div',{className:'patch',key:d.title+String(d.staged),tabIndex:0,'aria-label':t('preview')},
+            !d.text?h('pre',null,t('nodiff')):hunks.length===0?h('pre',null,d.text.split('\n').map((x,i)=>h('div',{key:i,className:x.startsWith('+')?'ok':x.startsWith('-')?'bad':x.startsWith('@@')?'accent':''},x||' '))):
+              h(R.Fragment,null,parsed.header.trim()?h('pre',{className:'diffHeader'},parsed.header):null,
+                hunks.map((hunk,i)=>h('div',{key:i,className:'hunk',ref:el=>{if(el)hunkRefs.current[i]=el;else delete hunkRefs.current[i]}},
+                  h('div',{className:'hunkHead'},h('code',null,hunk.header),d.patchable&&btn(t(d.staged?'unstageHunk':'stageHunk'),()=>load(s.tab,{action:'stageHunk',path:d.path,staged:!!d.staged,hunk:i}),false,'active')),
+                  hunk.rows.map((line,j)=>h('div',{key:j,className:'diffLine '+(line.kind==='add'?'add':line.kind==='del'?'del':line.kind==='meta'?'meta':'')},
+                    h('span',{className:'lineText'},line.content||' '),
+                    line.code!==undefined&&h('button',{type:'button',className:'copyLine',title:t('copyLine'),'aria-label':t('copyLine'),onClick:()=>copyValue(line.code,'copyLine')},'⧉'))))))))
       }
       function body() {
         if(s.ask)return review()
@@ -471,7 +526,7 @@ window.__ModuleLoader__.load({
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           sessionId?body():h('section',{className:'placeholder'},t('selectSession'))))
     }
-    return {inject:['slots','locale','connection','layout'],apply(ctx){
+    return {inject:['slots','locale','connection','layout'],parsePatch,apply(ctx){
       for(const [i,lang] of ['zh','en'].entries())ctx.effect(()=>ctx.locale.register('branchlightGit',lang,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))))
       const id='branchlight-git',t=ctx.locale.bind('branchlightGit')
       function WorkspaceGit({useSessions}){

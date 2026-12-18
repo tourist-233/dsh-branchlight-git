@@ -12,10 +12,10 @@ const endpoint = 'branchlight-git/operate'
 const reads = ['repositories','status','diff','branches','history','show','commitFiles','commitInfo']
 const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','stash','pop','tag','merge',
-  'amend','reset','undoCommit','commitPush','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
+  'amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave']
 const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace']
-const fields = [...strings,'staged','includeUntracked','limit','offset']
+const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','ignoreWhitespace']
 
 async function editFile(root,path) {
   if (process.platform!=='win32' || !path || path.includes(':') || path.includes('\\') || path.split('/').some(s=>!s || s==='..' || s.toLowerCase()==='.git')) throw Error('Invalid file')
@@ -32,8 +32,8 @@ async function run(ctx, sessionId, request, signal, fromUI) {
   if (!request || typeof request !== 'object' || Array.isArray(request) ||
       Object.keys(request).some(key => !fields.includes(key)) ||
       !(reads.includes(request.action) || (fromUI && [...writes,...account,'clone','init','draft','edit','remoteInfo'].includes(request.action))) ||
-      [request.staged,request.includeUntracked].some(v=>v!==undefined && typeof v!=='boolean') ||
-      [request.offset,request.limit].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
+      [request.staged,request.includeUntracked,request.ignoreWhitespace].some(v=>v!==undefined && typeof v!=='boolean') ||
+      [request.offset,request.limit,request.hunk].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
       strings.map(k=>request[k]).some(v => v !== undefined && (typeof v !== 'string' || v.length > 32768 || v.includes('\0')))) {
     throw Error('Invalid or unsupported Git request')
   }

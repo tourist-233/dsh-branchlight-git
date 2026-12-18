@@ -14,6 +14,10 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
     return {createElement(){},Fragment:Symbol('Fragment')}
   })
   assert.deepEqual([...plugin.inject].sort(),['connection','layout','locale','slots'])
+  const patch=plugin.parsePatch('diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n@@ -8,2 +8,2 @@\n next\n-before\n+after\n')
+  assert.equal(patch.hunks.length,2)
+  assert.deepEqual(Array.from(patch.hunks[0].rows,row=>[row.kind,row.content]),[['ctx','keep'],['del','old'],['add','new']])
+  assert.deepEqual(Array.from(patch.hunks[1].rows,row=>[row.kind,row.code]),[['ctx','next'],['del','before'],['add','after']])
   const registrations=[]
   plugin.apply({
     effect(fn){return fn()},

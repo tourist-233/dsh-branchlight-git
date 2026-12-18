@@ -1,4 +1,4 @@
-import {execFile} from 'node:child_process'
+import {execFile,spawn} from 'node:child_process'
 import {promisify} from 'node:util'
 import {lstat, realpath, open, unlink} from 'node:fs/promises'
 import {resolve, relative, sep, posix} from 'node:path'
@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto'
 const exec = promisify(execFile)
 const locks = new Set()
 const inspect = new Set(['status','branches','history','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo'])
-const guarded = new Set(['remoteSave','amend','reset','undoCommit','commitPush','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
+const guarded = new Set(['remoteSave','amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)
 const check = (ok, message) => { if (!ok) throw Error(message) }
 const isHash = x => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
@@ -116,11 +116,12 @@ function parse(raw) {
 }
 
 export async function operate(cwd, request, signal) {
-  const {action, path, value, staged, mode, hash, snapshot, includeUntracked} = request
+  const {action, path, value, staged, mode, hash, snapshot, includeUntracked,ignoreWhitespace} = request
   const root = await realpath(cwd)
   const write = !inspect.has(action)
   check(!locks.has(root), 'Git busy')
   if (write) locks.add(root)
+  const gitEnv={...process.env,LC_ALL:'C',GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'Never',GIT_OPTIONAL_LOCKS:'0',GIT_MERGE_AUTOEDIT:'no'}
   async function git(...args) {
     try {
       // Git stash internally uses pathspec magic to remove saved files. No user
@@ -128,7 +129,7 @@ export async function operate(cwd, request, signal) {
       const flags = args[0]==='stash' ? [] : ['--literal-pathspecs']
       const result = await exec('git',[...flags,'-c','core.quotepath=false',...args],{
         cwd:root, signal, windowsHide:true, timeout:60000, maxBuffer:4*1024*1024,
-        env:{...process.env,LC_ALL:'C',GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'Never',GIT_OPTIONAL_LOCKS:'0',GIT_MERGE_AUTOEDIT:'no'}
+        env:gitEnv
       })
       return result.stdout
     } catch(e) {
@@ -137,6 +138,20 @@ export async function operate(cwd, request, signal) {
       if (args[0]==='merge-base' && e.code===1) throw Error('分支尚未合入当前分支，不能删除。')
       throw Error((e.stderr || e.stdout || e.code?.toString() || 'Git failed').replace(/(https?:\/\/)[^/\s]+@/gi,'$1***@').slice(0,2000))
     }
+  }
+  function applyPatch(input,reverse){
+    return new Promise((resolve,reject)=>{
+      const child=spawn('git',['apply','--cached','--whitespace=nowarn',...(reverse?['--reverse']:[]),'-'],{
+        cwd:root,env:gitEnv,windowsHide:true,stdio:['pipe','pipe','pipe'],signal,
+      })
+      let stderr='',done=false
+      const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);error?reject(error):resolve(value)}
+      const timer=setTimeout(()=>{try{child.kill()}catch{}finish(Error('应用差异超时，请刷新后重试。'))},60000)
+      child.stderr.setEncoding('utf8').on('data',chunk=>{if(stderr.length<8192)stderr+=chunk})
+      child.on('error',e=>finish(e))
+      child.on('close',code=>finish(code===0?null:Error((stderr||'无法应用差异，请刷新后重试。').replace(/(https?:\/\/)[^/\s]+@/gi,'$1***@').slice(0,2000)),code===0?'':undefined))
+      child.stdin.end(input)
+    })
   }
   async function run() {
     let top
@@ -251,9 +266,9 @@ export async function operate(cwd, request, signal) {
       if (!staged && contains(s.untracked,path)) {
         const {stat} = await regular(root,path)
         check(stat.size <= 2097152n, 'Over 2 MiB')
-        return git('diff',...patch,'--no-index','--','/dev/null',path)
+        return git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),'--no-index','--','/dev/null',path)
       }
-      return git('diff',...patch,...(staged?['--cached']:[]),'--',path)
+      return git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),...(staged?['--cached']:[]),'--',path)
     }
     if (['create','switch','merge','tag','rename','deleteBranch','deleteRemote','deleteTag'].includes(action)) {
       await validateRef(value,action==='tag'||action==='deleteTag'||mode==='tag')
@@ -291,6 +306,33 @@ export async function operate(cwd, request, signal) {
         const ancestry = lines(await git('rev-list','--parents','-n','1',state.head))[0].split(' ')
         check(ancestry[0]===state.head && ancestry.length>1,'The first commit cannot be undone.')
         return git('reset','--mixed',ancestry[1],'--')
+      }
+      case 'stageHunk': {
+        check(!state.conflict.length,'Resolve conflicts first')
+        check(path!==undefined && Number.isSafeInteger(request.hunk) && request.hunk>=0,'Invalid hunk')
+        const entry=(staged?state.staged:state.modified).find(f=>f.path===path)
+        check(entry?.code==='M','Only modified tracked files can be staged by hunk')
+        const raw=await git('diff',...patch,...(staged?['--cached']:[]),'--',path)
+        check(!/^GIT binary patch|^Binary files /m.test(raw),'Binary changes cannot be split')
+        const start=raw.search(/^@@ /m);check(start>=0,'No hunks in this file')
+        const chunks=raw.slice(start).split(/(?=^@@ )/m)
+        check(request.hunk<chunks.length,'Hunk changed; refresh')
+        await applyPatch(raw.slice(0,start)+chunks[request.hunk],!!staged)
+        return true
+      }
+      case 'revertCommit': {
+        check(isHash(value) && state.head!=='(initial)' && !state.merging && !state.conflict.length && !state.staged.length && !state.modified.length,'Commit or stash changes before reverting')
+        await validateCommit(value)
+        let common
+        try{common=(await git('merge-base',value,'HEAD')).trim()}catch{throw Error('Only commits in the current branch history can be reverted')}
+        check(common===value,'Only commits in the current branch history can be reverted')
+        const ancestry=lines(await git('rev-list','--parents','-n','1',value))[0].split(' ')
+        check(ancestry.length===2,'Initial commits and merge commits cannot be reverted with this button')
+        try {return await git('revert','--no-edit',value)}
+        catch(e){
+          await git('revert','--abort').catch(()=>{})
+          throw Error('撤销此提交失败，已自动中止，没有留下冲突文件。'+e.message)
+        }
       }
       case 'remoteInfo': return remoteInfo()
       case 'remoteSave': {
@@ -381,7 +423,7 @@ export async function operate(cwd, request, signal) {
           safePath(root,path)
           check(contains(await commitFiles(value),path),'Unknown commit path')
         }
-        return git('show',...patch,'--diff-merges=first-parent','--no-renames','--stat','-p','--format=fuller',value,'--',...(path===undefined?[]:[path]))
+        return git('show',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),'--diff-merges=first-parent','--no-renames','--stat','-p','--format=fuller',value,'--',...(path===undefined?[]:[path]))
       }
       case 'stagedPatch': return git('diff',...patch,'--cached','--')
       case 'worktreePatch': return git('diff',...patch,'--')

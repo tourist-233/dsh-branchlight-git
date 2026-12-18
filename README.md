@@ -27,6 +27,8 @@
 ## 查看改动、暂存和撤销
 
 * **状态**：左侧是文件，右侧是差异预览。点文件查看内容；点 **＋** 暂存，点 **−** 取消暂存。
+* 差异预览里可以用 **上一处改动／下一处改动** 在代码块之间跳转；点每行右侧的复制图标可复制这一行代码。**忽略空白** 只隐藏空格调整造成的差异，在这个视图下不能按块暂存。
+* 已跟踪且处于修改中的文件，可以在差异里点 **暂存此块**，只选中一个代码块；已暂存的代码块可点 **取消暂存此块**。新增、删除、未跟踪、二进制或冲突文件请使用整文件暂存，避免遗漏文件结构变化。
 * **暂存全部**：把当前可暂存的改动一起加入暂存区。使用前先检查列表。
 * **取消全部暂存**：清空暂存区选择，但保留你的文件。
 * 文件右侧的 **···** 菜单提供复制路径、用记事本打开、回退或恢复等操作。
@@ -52,7 +54,7 @@ git@github.com:owner/repo.git
 ## 管理分支、提交和储藏
 
 * **分支**：查看本地分支、远程分支和标签；可以创建、切换、重命名或合并分支。合并可选快进、普通合并或生成单独的合并提交。
-* **提交**：查看彩色分支图。圆点表示提交，双圈表示合并提交，线条显示分叉和汇合。可以搜索作者、说明和哈希，点提交查看文件及差异，也可以从历史创建分支或标签、执行 Soft/Mixed 重置。
+* **提交**：查看彩色分支图。圆点表示提交，双圈表示合并提交，线条显示分叉和汇合。可以搜索作者、说明和哈希，点提交查看文件及差异，也可以从历史创建分支或标签、执行 Soft/Mixed 重置。普通提交详情中还可以点击 **撤销此提交**：它通过 Revert 创建一条新的反向提交，不改写已有历史；要求工作区干净，若遇到冲突会自动中止，之后到状态页推送新提交。初始提交和合并提交暂不支持此按钮。
 * **储藏**：临时收起还不准备提交的改动。之后可应用并保留、弹出，或删除储藏。删除和清空储藏无法通过本插件撤销。
 
 ## AI 生成说明会发送什么
@@ -80,7 +82,7 @@ git@github.com:owner/repo.git
 包名：`dsh-branchlight-git`。源代码位于本目录，测试可用 Node.js 运行：
 
 ```text
-node --test client.test.mjs test.mjs advanced.test.mjs undo.test.mjs commitpush.test.mjs host.test.mjs draft.test.mjs repos.test.mjs identity.test.mjs
+node --test client.test.mjs test.mjs advanced.test.mjs undo.test.mjs commitpush.test.mjs hunk.test.mjs revertcommit.test.mjs host.test.mjs draft.test.mjs repos.test.mjs identity.test.mjs
 ```
 
 本项目参考了 [AiCode 的 Git 源码](https://github.com/jieapi/AiCode/tree/main/app/src/main/java/com/aicode/feature/git)和[使用指南](https://github.com/jieapi/AiCode/blob/main/docs-site/docs/guide/git.md)。项目按 **GNU GPL v3.0（GPL-3.0-only）** 发布；分发时请一并保留 [许可证全文](./LICENSE) 和来源说明。
