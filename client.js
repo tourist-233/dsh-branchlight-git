@@ -12,6 +12,11 @@ window.__ModuleLoader__.load({
       configure:['设置远程仓库','Configure remote'],savedRemote:['地址已保存。提交后到「状态」点击「推送」。','URL saved. After committing, use Push on the Status tab.'],
       graph:['分支图','Graph'],compact:['列表','List'],records:['提交记录','Commits'],end:['没有更多了','End of history'],mergeNode:['合并提交','Merge commit'],emptySubject:['无提交说明','Untitled commit'],historyChanged:['历史已更新，请刷新后再加载。','History changed. Refresh before loading more.'],
       githubConnected:['GitHub 已连接','GitHub connected'],addAccount:['添加另一个 GitHub 账号','Add another GitHub account'],
+      accounts:['账号管理','Accounts'],accountAdd:['添加账号','Add account'],addGithub:['GitHub 系统登录','GitHub system sign-in'],addPlatform:['多平台账号配置','Multi-platform account'],noAccounts:['还没有账号，点击右上角 ＋ 添加。','No accounts yet. Click + in the top-right to add one.'],addProfile:['保存账号配置','Save account profile'],profileProvider:['平台','Provider'],profileUsername:['账号用户名','Username'],profileEmail:['提交邮箱','Commit email'],profileHost:['服务域名','Host'],profileToken:['访问令牌（可选）','Access token (optional)'],tokenHint:['填写令牌时会存入本机 Git Credential Manager，不写入浏览器配置或仓库；不填写则使用凭据管理器中已有的凭据。','A token is stored in the local Git Credential Manager, never in browser storage or the repository. Leave blank to use existing credentials.'],
+      profileHelp:['统一管理 GitHub 系统登录和多平台账号配置；点击右上角 ＋ 选择要添加的账号类型。','Manage GitHub system sign-ins and multi-platform account profiles in one place. Click + to choose an account type.'],activeProfile:['当前署名账号','Current identity account'],useProfile:['使用并设为署名','Use and set identity'],removeProfile:['移除配置','Remove profile'],profileAdded:['账号配置已保存','Account profile saved'],profileApplied:['已切换仓库署名账号','Repository identity account changed'],profileInvalid:['请填写有效的平台、用户名、提交邮箱和域名。','Enter a valid provider, username, commit email and host.'],noProfiles:['还没有账号配置','No account profiles yet'],systemGithub:['GitHub 系统登录','GitHub system sign-in'],
+      remoteManage:['远程仓库管理','Remotes'],addRemote:['添加远程','Add remote'],remoteName:['远程名称，例如 origin、gitee','Remote name, e.g. origin or gitee'],newRemoteUrl:['新远程仓库地址','New remote URL'],editRemote:['编辑','Edit'],removeRemote:['移除远程','Remove remote'],remoteRemoved:['远程已移除','Remote removed'],remoteListEmpty:['尚未配置远程仓库。','No remotes configured yet.'],bindAccount:['绑定推送账号','Bound push account'],noBoundAccount:['使用系统默认账号','Use system default'],remoteNameInvalid:['远程名称只能包含字母、数字、点、下划线和短横线。','Remote names may use letters, numbers, dots, underscores and hyphens.'],remoteExists:['远程名称已存在。','A remote with this name already exists.'],
+      pushTag:['推送标签','Push tag'],pushTagHelp:['将选定的本地标签推送到所选远程；不会强制覆盖远端同名标签。','Push the selected local tag to the chosen remote without force-overwriting a remote tag.'],noRemoteConfigured:['没有可用的远程仓库，请先在「凭据与署名」中添加远程。','No remote available. Add one under Credentials & identity first.'],tagRemote:['标签推送目标','Tag destination'],
+      github:['GitHub','GitHub'],gitee:['Gitee','Gitee'],gitlab:['GitLab','GitLab'],gitea:['Gitea','Gitea'],bitbucket:['Bitbucket','Bitbucket'],custom:['其他平台','Other'],
       noDraftDiff:['没有可用于生成提交说明的差异。请先暂存文件；AI 不读取未跟踪文件。','No diff is available for a draft. Stage a file first; AI does not read untracked files.'],
       unstagedDraftNote:['当前没有暂存文件，将使用已跟踪文件的工作区差异；不会自动暂存。','No staged files. Tracked working-tree changes will be used without staging them.'],
       draftHint:['AI 生成只读取 Git 差异，不读取未跟踪文件；请先暂存要描述的文件。','AI reads Git diffs, not untracked files. Stage files to describe first.'],
@@ -86,6 +91,7 @@ window.__ModuleLoader__.load({
       .acgit .diffPaneTitle{position:sticky;top:0;z-index:1;padding:5px 10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:12px}
       .acgit .numberedLine{display:grid;grid-template-columns:auto 1fr auto;min-width:max-content;font:12px/1.65 var(--ds-font-family-code,monospace)}.acgit .lineNumber{padding:0 7px;text-align:right;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-layer-2);user-select:none}.acgit .lineContent{padding:0 8px;white-space:pre;user-select:text}.acgit .numberedLine.add .lineContent{background:color-mix(in srgb,var(--ok) 10%,transparent)}.acgit .numberedLine.del .lineContent{background:color-mix(in srgb,var(--bad) 10%,transparent)}
       .acgit .fileDrawer{margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--dsw-alias-bg-layer-1);max-height:220px;overflow:auto;flex:none}.acgit .fileDrawer .row{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.acgit .fileDrawer small{color:var(--dsw-alias-label-secondary)}.acgit .autoRefresh{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-label-secondary);font-size:12px}.acgit .autoRefresh input{width:auto}.acgit .pathCommit{display:flex;gap:6px 9px;align-items:baseline;flex-wrap:wrap;width:100%;padding:6px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;background:transparent}.acgit .pathCommit:hover{background:var(--dsw-alias-interactive-bg-hover)}.acgit .pathCommit code{color:var(--accent)}.acgit .fileTools{gap:4px;margin-bottom:6px}.acgit .fileTools input{flex:1 1 130px;min-width:80px}
+      .acgit select{font:inherit;color:inherit;padding:6px 10px;background:var(--soft);border:1px solid var(--line);border-radius:9px;max-width:100%}.acgit .remoteItem{padding:10px 0;border-bottom:1px solid var(--line)}.acgit .remoteItem:last-of-type{border-bottom:0}.acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
       @container gitpage (max-width:760px){.acgit .content{padding:20px}.acgit button{padding:5px 7px}.acgit .row{gap:5px}.acgit .split{display:flex;flex-direction:column;height:auto}.acgit .files{max-height:34dvh;border:0;border-bottom:1px solid var(--line)}.acgit .viewer{height:42dvh}.acgit nav{gap:10px}.acgit .patch pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}}
     `
     const logCss=`
@@ -171,6 +177,28 @@ window.__ModuleLoader__.load({
       rememberedRepos.set(sessionId,{workspace,repo})
       try{localStorage.setItem(repoKey(sessionId),JSON.stringify({workspace,repo}))}catch{}
     }
+    const accountKey='branchlight-git:accounts:v1'
+    const providers=['github','gitee','gitlab','gitea','bitbucket','custom']
+    const providerHosts={github:'github.com',gitee:'gitee.com',gitlab:'gitlab.com',gitea:'gitea.com',bitbucket:'bitbucket.org',custom:''}
+    const activeKey=root=>'branchlight-git:active-account:'+root
+    const remoteAccountsKey=root=>'branchlight-git:remote-accounts:'+root
+    function readJSON(key,fallback){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback}catch{return fallback}}
+    function writeJSON(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
+    function validProfile(profile,root){
+      return profile&&typeof profile==='object'&&typeof profile.id==='string'&&providers.includes(profile.provider)&&typeof profile.username==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(profile.username)&&typeof profile.email==='string'&&/^[^\s@]+@[^\s@]+$/.test(profile.email)&&typeof profile.host==='string'&&/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(profile.host)&&!profile.host.includes('..')
+    }
+    function readLocalAccounts(root){
+      const profiles=readJSON(accountKey,[])
+      const valid=Array.isArray(profiles)?profiles.filter(profile=>validProfile(profile)):[]
+      const savedActive=root?readJSON(activeKey(root),''):''
+      const activeProfile=valid.some(profile=>profile.id===savedActive)?savedActive:''
+      const savedRemotes=root?readJSON(remoteAccountsKey(root),{}):{}
+      const remoteAccounts={}
+      if(savedRemotes&&typeof savedRemotes==='object'&&!Array.isArray(savedRemotes)){
+        for(const [remote,id] of Object.entries(savedRemotes))if(valid.some(profile=>profile.id===id))remoteAccounts[remote]=id
+      }
+      return {profiles:valid,activeProfile,remoteAccounts}
+    }
     function parsePatch(text){
       const normalized=(text||'').replace(/\r\n/g,'\n').replace(/\n$/,'')
       const lines=normalized?normalized.split('\n'):[],header=[],hunks=[]
@@ -248,7 +276,7 @@ window.__ModuleLoader__.load({
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([])
       const positions=R.useRef({})
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',accounts:[],notice:'',error:'',fileHistory:null}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',accounts:[],notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},profileProvider:'github',accountUser:'',accountEmail:'',accountHost:'github.com',accountToken:'',newRemoteName:'',newRemoteUrl:'',accountAdd:null}
       const [s,set]=R.useReducer((a,b)=>({...a,...b}),{...initial,filter:''})
       const depth=s.ask||s.page||s.menu||(s.commit&&s.detail)||s.commit
       R.useLayoutEffect(()=>{pane.current.scrollTop=depth?0:positions.current[s.tab]||0},[depth,s.tab,s.data])
@@ -342,26 +370,73 @@ window.__ModuleLoader__.load({
         const remote=await call({action:'remoteInfo'})
         set({remote,remoteUrl:remote.address})
       }
+      function reloadLocalAccounts(root){
+        const accounts=readLocalAccounts(root)
+        set(accounts)
+        return accounts
+      }
+      function accountForRemote(remoteName,accounts){
+        const bound=accounts?.remoteAccounts?.[remoteName]
+        return accounts?.profiles?.find(profile=>profile.id===bound)||null
+      }
+      function addProfile(){return task(async()=>{
+        const provider=s.profileProvider,username=s.accountUser.trim(),email=s.accountEmail.trim(),host=s.accountHost.trim().toLowerCase(),token=s.accountToken
+        if(!providers.includes(provider)||!validProfile({id:'check',provider,username,email,host})){set({error:t('profileInvalid')});return}
+        if(token)await call({action:'accountStore',provider,host,username,value:token})
+        const profile={id:provider+':'+host+':'+username,provider,username,email,host}
+        const profiles=[...s.profiles.filter(item=>item.id!==profile.id),profile]
+        writeJSON(accountKey,profiles)
+        set({profiles,accountUser:'',accountEmail:'',accountToken:'',accountAdd:null,notice:t('profileAdded')})
+      })}
+      function applyProfile(profile){return task(async()=>{
+        if(data&&!data.empty)await call({action:'identitySave',name:profile.username,email:profile.email})
+        set({author:profile.username,email:profile.email,activeProfile:profile.id,notice:t('profileApplied')})
+        if(data?.root)writeJSON(activeKey(data.root),profile.id)
+      })}
+      function removeProfile(profile){
+        const profiles=s.profiles.filter(item=>item.id!==profile.id)
+        const remoteAccounts=Object.fromEntries(Object.entries(s.remoteAccounts).filter(([,id])=>id!==profile.id))
+        writeJSON(accountKey,profiles)
+        if(data?.root){writeJSON(remoteAccountsKey(data.root),remoteAccounts);if(s.activeProfile===profile.id)writeJSON(activeKey(data.root),'')}
+        set({profiles,remoteAccounts,...(s.activeProfile===profile.id?{activeProfile:''}:{})})
+      }
+      function bindProfile(remoteName,id){
+        const remoteAccounts={...s.remoteAccounts}
+        if(id)remoteAccounts[remoteName]=id;else delete remoteAccounts[remoteName]
+        set({remoteAccounts})
+        if(data?.root)writeJSON(remoteAccountsKey(data.root),remoteAccounts)
+      }
       async function credentials(preserveAddress=false){
         const pending=preserveAddress&&s.remote&&s.remoteUrl!==s.remote.address
-        set({...closed,page:'identity',accounts:[],available:false,...(pending?{}:{remote:null,remoteUrl:''})})
+        set({...closed,page:'identity',accounts:[],available:false,accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',...(pending?{}:{remote:null,remoteUrl:''})})
         const user=data&&!data.empty?await call({action:'identity'}):{}
         set({author:user.name||'',email:user.email||''})
         set(await call({action:'githubAccounts'}))
+        if(data&&!data.empty)set({remoteList:await call({action:'remoteList'})})
+        if(data?.root)reloadLocalAccounts(data.root)
         if(data&&!data.empty&&!pending)await readRemote()
       }
-      async function pushRemote(){
-        const remote=await call({action:'remoteInfo'})
-        if(!remote.exists||remote.multiple||!remote.address){
+      async function pushRemote(chosen){
+        const list=await call({action:'remoteList'})
+        set({remoteList:list})
+        if(!list.length){
           await credentials()
-          set({error:t(remote.multiple?'remoteMany':remote.exists?'remoteHidden':'noRemote')});return null
+          set({error:t('noRemoteConfigured')});return null
         }
-        set({remote})
-        return remote
+        if(data?.root)reloadLocalAccounts(data.root)
+        const current=await call({action:'remoteInfo'})
+        const info=list.find(item=>item.name===(chosen||current.remote))||list.find(item=>item.address||item.pushAddress)||list[0]
+        const target={remote:info.name,ref:'refs/heads/'+data.branch,address:info.pushAddress||info.address||''}
+        set({remote:target})
+        return target
       }
-      async function pushReview(){if(await pushRemote())set({ask:{action:'push'},typed:'',notice:'',error:''})}
+      async function pushReview(){
+        const target=await pushRemote()
+        if(target)set({ask:{action:'push',remote:target.remote},typed:'',notice:'',error:''})
+      }
       async function commitPushReview(){
-        if(await pushRemote())set({ask:{action:'commitPush',value:s.msg},typed:'',notice:'',error:''})
+        const target=await pushRemote()
+        if(target)set({ask:{action:'commitPush',value:s.msg,remote:target.remote},typed:'',notice:'',error:''})
       }
       function load(tab=s.tab,request){return task(async()=>{
         if(!request)return refresh(tab)
@@ -382,7 +457,16 @@ window.__ModuleLoader__.load({
         }
         set({ask:null})
         let result
-        try{result=await call({...request,snapshot:data?.snapshot})}catch(e){
+        let targetRemote=request.remote
+        if(!targetRemote&&data&&action==='fetch'&&data.remotes.length===1)targetRemote=data.remotes[0]
+        if(!targetRemote&&data&&action==='pull'&&data.upstream)targetRemote=[...data.remotes].sort((a,b)=>b.length-a.length).find(name=>data.upstream.startsWith(name+'/'))
+        let accountUsername
+        if(['push','commitPush','pushTag','fetch','pull'].includes(action)&&targetRemote&&data?.root){
+          const accounts=reloadLocalAccounts(data.root)
+          accountUsername=accountForRemote(targetRemote,accounts)?.username
+        }
+        const payload=accountUsername?{...request,username:accountUsername}:request
+        try{result=await call({...payload,snapshot:data?.snapshot})}catch(e){
           if(data&&!data.empty&&!s.page&&action!=='draft'){
             try{await refresh('status')}catch{set({...closed,data:null})}
           }
@@ -391,10 +475,19 @@ window.__ModuleLoader__.load({
         }
         set({notice:t(action==='stageHunk'&&request.staged?'unstageHunk':action)+' · '+t('done')})
         if(action==='remoteSave'){
-          set({remote:null,remoteUrl:'',notice:t('savedRemote')})
+          set({remote:null,remoteUrl:'',newRemoteName:'',newRemoteUrl:'',notice:t('savedRemote')})
           const next=await call({action:'status'})
           set({data:next})
+          set({remoteList:await call({action:'remoteList'})})
           await readRemote();return
+        }
+        if(action==='remoteRemove'){
+          const next=await call({action:'status'})
+          const remoteAccounts={...s.remoteAccounts};delete remoteAccounts[value]
+          if(data?.root)writeJSON(remoteAccountsKey(data.root),remoteAccounts)
+          set({data:next,remote:null,remoteUrl:'',remoteAccounts,notice:t('remoteRemoved')})
+          set({remoteList:await call({action:'remoteList'})})
+          return
         }
         if(action==='draft')return set({msg:result})
         if(action==='edit'||action==='credentialManager')return
@@ -454,13 +547,61 @@ window.__ModuleLoader__.load({
             info.exists&&!info.address&&h('p',{className:'sub'},t('remoteHidden')),
             h('input',{type:'text',value:s.remoteUrl,disabled:busy,autoComplete:'off',spellCheck:false,'aria-label':t('remoteAddress'),placeholder:'https://github.com/owner/repo.git',onChange:e=>set({remoteUrl:e.target.value,error:'',notice:''})}),
             h('div',{className:'sub'},t('remoteHelp')),
-            btn(t('remoteSave'),reviewAddress,!address||address===info.address,'active')))
+            btn(t('remoteSave'),reviewAddress,!address||address===info.address||info.multiple,'active')))
+      }
+      function editRemote(item){
+        set({remote:{remote:item.name,ref:data.upstream||item.name+'/'+data.branch,exists:true,address:item.address,pushOnly:item.pushOnly,multiple:item.multiple},remoteUrl:item.address,error:'',notice:''})
+      }
+      function addRemoteReview(){
+        const name=s.newRemoteName.trim(),address=s.newRemoteUrl.trim()
+        if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)){set({error:t('remoteNameInvalid'),notice:''});return}
+        if(s.remoteList.some(item=>item.name===name)){set({error:t('remoteExists'),notice:''});return}
+        if(!/^(?:(?:https:\/\/|ssh:\/\/(?:git@)?)[a-z0-9.-]+(?::\d+)?\/|git@[a-z0-9.-]+:)[\p{L}\p{N}._~\/-]+$/iu.test(address)){set({error:t('remoteHelp'),notice:''});return}
+        set({remote:{remote:name,ref:'refs/heads/'+data.branch,exists:false,address:'',pushOnly:false,multiple:false},remoteUrl:address})
+        ask('remoteSave',address,{name,mode:'add'})
+      }
+      function remoteManager(){
+        if(!data||data.empty)return null
+        return h('section',null,h('strong',null,t('remoteManage')),
+          !s.remoteList.length&&h('p',{className:'sub'},t('remoteListEmpty')),
+          s.remoteList.map(item=>h('div',{key:item.name,className:'remoteItem'},
+            h('div',{className:'row'},h('strong',null,item.name),h('span',{className:'sub'},t(item.provider||'custom')),btn(t('editRemote'),()=>editRemote(item)),btn(t('removeRemote'),()=>ask('remoteRemove',item.name),false,'bad')),
+            h('div',{className:'mono'},item.address||t('remoteHidden')),
+            item.pushOnly&&h('div',{className:'mono sub'},'push → '+(item.pushAddress||t('remoteHidden'))),
+            h('div',{className:'row'},h('small',null,t('bindAccount')),h('select',{value:s.remoteAccounts[item.name]||'',disabled:busy,'aria-label':t('bindAccount')+' · '+item.name,onChange:e=>bindProfile(item.name,e.target.value)},h('option',{value:''},t('noBoundAccount')),...s.profiles.map(profile=>h('option',{key:profile.id,value:profile.id},profile.username+' · '+t(profile.provider)))))
+          )),
+          remoteEditor(),
+          h('strong',null,t('addRemote')),
+          h('div',{className:'row'},input('newRemoteName','remoteName'),input('newRemoteUrl','newRemoteUrl')),
+          btn(t('addRemote'),addRemoteReview,!s.newRemoteName.trim()||!s.newRemoteUrl.trim(),'active'))
       }
       function profile(){return h(R.Fragment,null,h('strong',null,t('identity')),
-        data&&!data.empty&&remoteEditor(),
         data&&!data.empty&&h('section',null,h('small',null,data.root),input('author','author'),input('email','email'),btn(t('identitySave'),()=>ask('identitySave',undefined,{name:s.author.trim(),email:s.email.trim()}),!s.author.trim()||!s.email.trim(),'active')),
-        h('section',null,h('strong',null,'GitHub'),h('p',{className:'sub'},t('authHint')),s.accounts.length>0&&h('p',{className:'ok'},'✓ '+t('githubConnected')),s.accounts.map(x=>h('div',{className:'row list',key:x},grow(x),btn(t('githubLogout'),()=>ask('githubLogout',x)))),
-          s.available?btn(t(s.accounts.length>0?'addAccount':'githubLogin'),()=>ask('githubLogin')):!busy&&h('p',null,t('gcm'))),btn(t('credentialManager'),()=>load(s.tab,{action:'credentialManager'})))}
+        h('section',null,h('div',{className:'row'},h('strong',{className:'grow'},t('accounts')),btn('＋',()=>set(s.accountAdd?{accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''}:{accountAdd:'menu',error:'',notice:''}),false,'active',t('accountAdd'))),
+          h('p',{className:'sub'},t('profileHelp')),
+          !s.profiles.length&&!s.accounts.length&&h('p',{className:'sub'},t('noAccounts')),
+          ...s.profiles.map(profile=>h('div',{key:profile.id,className:'accountCard'},
+            h('div',{className:'row'},h('strong',null,profile.username),h('span',{className:'accent'},t(profile.provider)),h('small',null,profile.host),profile.id===s.activeProfile&&h('span',{className:'ok'},'✓ '+t('activeProfile'))),
+            h('div',{className:'sub'},profile.email),
+            h('div',{className:'row'},btn(t('useProfile'),()=>applyProfile(profile),!data||data.empty,profile.id===s.activeProfile?'active':''),btn(t('removeProfile'),()=>removeProfile(profile),false,'bad')))),
+          ...s.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
+            h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
+            h('div',{className:'row'},btn(t('githubLogout'),()=>ask('githubLogout',account),false,'bad')))),
+          s.accountAdd==='menu'&&h('div',{className:'row'},
+            btn(t('addGithub'),()=>{set({accountAdd:null});ask('githubLogin')},!s.available,'active',!s.available?t('gcm'):t('addGithub')),
+            btn(t('addPlatform'),()=>set({accountAdd:'profile',error:'',notice:''}),false,'active')),
+          s.accountAdd==='menu'&&!s.available&&h('p',{className:'sub'},t('gcm')),
+          s.accountAdd==='profile'&&h(R.Fragment,null,
+            h('strong',null,t('addProfile')),
+            h('div',{className:'row'},h('select',{value:s.profileProvider,disabled:busy,'aria-label':t('profileProvider'),onChange:e=>{
+              const provider=e.target.value,previous=providerHosts[s.profileProvider]||'',nextHost=providerHosts[provider]||''
+              set({profileProvider:provider,accountHost:!s.accountHost||s.accountHost===previous?nextHost:s.accountHost,error:'',notice:''})
+            }},...providers.map(provider=>h('option',{key:provider,value:provider},t(provider))))),
+            input('accountUser','profileUsername'),input('accountEmail','profileEmail'),input('accountHost','profileHost'),
+            h('input',{type:'password',value:s.accountToken,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:busy,autoComplete:'new-password',onChange:e=>set({accountToken:e.target.value,error:'',notice:''})}),
+            h('p',{className:'sub'},t('tokenHint')),
+            row(btn(t('addProfile'),addProfile,!s.accountUser.trim()||!s.accountEmail.trim()||!s.accountHost.trim(),'active'),btn(t('cancel'),()=>set({accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''}))))),
+        remoteManager(),btn(t('credentialManager'),()=>load(s.tab,{action:'credentialManager'})))}
       function changes(k,files){
         const staged=k==='staged',action=staged?'unstage':'stage'
         const render=(f,label=f.path)=>h('div',{key:f.path,className:'row list'+(s.detail?.path===f.path&&s.detail.staged===staged?' selected':'')},h('code',{className:staged?'ok':k==='conflict'||f.code==='D'?'bad':'accent'},f.code),
@@ -532,6 +673,18 @@ window.__ModuleLoader__.load({
             btn(t(s.amending?'amend':'commit')+' · '+data.staged.length,()=>ask(s.amending?'amend':'commit',s.msg),blocked||!s.msg.trim()||(!data.staged.length&&!s.amending&&!data.merging),'submit'),
             btn(t('commitPush'),()=>task(commitPushReview),blocked||!s.msg.trim()||!data.staged.length||s.amending||data.merging,'active')))))
       }
+      function choosePushRemote(name){
+        const item=s.remoteList.find(remote=>remote.name===name)
+        set({ask:{...s.ask,remote:name},remote:{remote:name,ref:(s.ask.action==='pushTag'?'refs/tags/'+s.ask.value:'refs/heads/'+data.branch),address:item?.pushAddress||item?.address||''}})
+      }
+      function pushTagReview(tag){return task(async()=>{
+        const list=await call({action:'remoteList'})
+        set({remoteList:list})
+        if(!list.length){set({error:t('noRemoteConfigured')});return}
+        const info=list.find(remote=>remote.name==='origin')||list[0]
+        remember()
+        set({ask:{action:'pushTag',value:tag,remote:info.name},typed:'',notice:'',error:'',remote:{remote:info.name,ref:'refs/tags/'+tag,address:info.pushAddress||info.address||''}})
+      })}
       function actions(){
         const {k,path,code,value}=s.menu||{k:'stashBox'}
         if(k==='stashBox')return h(R.Fragment,null,h('strong',null,t(k)),h('section',null,input('note','stashNote'),check('include',v=>set({include:v}),s.include),
@@ -550,6 +703,7 @@ window.__ModuleLoader__.load({
         return h('section',null,h('strong',null,t(k)),h('div',{className:'mono'},value),
           !active&&row(btn(t('switch'),()=>ask('switch',value,tag?{mode:'tag'}:{}),ambiguous,'active'),!tag&&['ff-only','normal','no-ff'].map(mode=>btn(t(mode==='ff-only'?'merge':mode),()=>ask('merge',value,{mode}),ambiguous))),
           local&&row(input('name','name'),btn(t('rename'),()=>ask('rename',value,{path:s.name.trim()}),!s.name.trim())),
+          tag&&btn(t('pushTag'),()=>pushTagReview(value),!data.remotes.length,'active',!data.remotes.length?t('noRemoteConfigured'):t('pushTag')),
           !active&&btn(t(remove),()=>ask(remove,value),false,'bad'))
       }
       function branches() {
@@ -597,21 +751,24 @@ window.__ModuleLoader__.load({
       function review(){
         const {action:a,value,path,hash,mode,name,email,includeUntracked,staged}=s.ask
         const ds=draftSource()
-        const risky=['deleteRemote','deleteUntracked','drop','clear','abortMerge','revert','revertAll','deleteTag'].includes(a)
-        const typed=a==='deleteRemote'?value:a==='clear'?'CLEAR':a==='revertAll'?'DISCARD':a==='reset'?hash.slice(0,8):''
+        const risky=['deleteRemote','remoteRemove','deleteUntracked','drop','clear','abortMerge','revert','revertAll','deleteTag'].includes(a)
+        const typed=a==='deleteRemote'||a==='remoteRemove'?value:a==='clear'?'CLEAR':a==='revertAll'?'DISCARD':a==='reset'?hash.slice(0,8):''
         const target=path||value||hash||(a==='push'?data.upstream||'origin/'+data.branch:a==='stage'?t('stageAll'):a==='unstage'?t('unstageAll'):data?.branch||'main')
-        const direction=a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
+        const direction=a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:a==='pushTag'?value+' → '+s.ask.remote:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
         const label=a==='merge'&&mode!=='ff-only'?mode:a==='create'&&(mode==='stay'||hash)?'stay':a==='stash'&&includeUntracked?'saveStash':a
+        const chooseRemote=()=>s.remoteList.length>1&&h('div',{className:'row'},...s.remoteList.map(item=>btn((s.ask.remote===item.name?'✓ ':'')+item.name+' · '+t(item.provider||'custom'),()=>choosePushRemote(item.name),false,s.ask.remote===item.name?'active':'')))
         return h('section',null,h('strong',null,t('review')+' · '+t(label)),
-          !['githubLogin','draft','githubLogout','remoteSave','push','undoCommit','commitPush','revertCommit'].includes(a)&&h('div',{className:'mono box'},direction),
+          !['githubLogin','draft','githubLogout','remoteSave','push','pushTag','undoCommit','commitPush','revertCommit'].includes(a)&&h('div',{className:'mono box'},direction),
           a==='revertCommit'&&h('div',null,h('strong',null,t('revertCommitTitle')),h('div',{className:'mono box'},value),h('p',null,t('revertCommitWarning'))),
           a==='commitPush'&&h('div',null,h('strong',null,t('message')),h('div',{className:'mono box'},value),
-            h('strong',null,t('commitPushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+s.remote.address),
+            chooseRemote(),
+            h('strong',null,t('commitPushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+(s.remote.address||t('remoteHidden'))),
             h('p',{className:'bad'},t('commitPushWarning')),h('p',{className:'sub'},t('commitPushFailure'))),
           a==='undoCommit'&&h('div',null,h('strong',null,t('undoTarget')),h('div',{className:'mono box'},data.branch+' · '+data.head.slice(0,12)+' → '+data.parent.slice(0,12)+'\n'+data.lastMessage),
             h('p',null,t('undoWarning')),data.staged.length>0&&h('p',{className:'bad'},t('undoDirty')),h('p',{className:'sub'},t('undoRemote'))),
           a==='remoteSave'&&h('div',null,h('strong',null,name),h('div',{className:'mono box'},(s.remote.address||(s.remote.exists?t('remoteHidden'):t('noRemote')))+'\n→ '+value),h('p',null,t(s.remote.pushOnly?'remoteOnly':'remoteBoth'))),
-          a==='push'&&h('div',null,h('strong',null,t('pushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+s.remote.address)),
+          a==='push'&&h('div',null,chooseRemote(),h('strong',null,t('pushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+(s.remote.address||t('remoteHidden')))),
+          a==='pushTag'&&h('div',null,chooseRemote(),h('strong',null,t('tagRemote')+' · '+s.ask.remote),h('div',{className:'mono box'},'refs/tags/'+value+' → refs/tags/'+value+'\n'+(s.remote?.address||t('remoteHidden'))),h('p',{className:'sub'},t('pushTagHelp'))),
           a==='clear'&&h('div',null,t('stashBox')+' · '+data.stashes.length),
           a==='revertAll'&&h('div',{className:'mono'},data.modified.map(f=>f.path).join('\n')),
           ['githubLogin','githubLogout'].includes(a)&&h('p',null,value||'GitHub',' · ',t('authHint')),
@@ -628,7 +785,7 @@ window.__ModuleLoader__.load({
           changed&&['pull','switch','merge','pop','apply'].includes(a)&&h('p',{className:'bad'},t('dirty')),
           typed&&h('div',null,t('type'),' · ',h('code',null,typed),input('typed','type')),
           row(btn(t('cancel'),back),btn(t('confirm')+' · '+t(label),()=>load(s.tab,s.ask),!!typed&&s.typed!==typed,risky?'bad':'active'),
-            a==='push'&&!data.upstream&&data.branch==='master'&&btn(t('renameMain'),()=>load(s.tab,{action:'push',mode:'renameMain'}))))
+            a==='push'&&!data.upstream&&data.branch==='master'&&s.ask.remote==='origin'&&btn(t('renameMain'),()=>load(s.tab,{action:'push',mode:'renameMain'}))))
       }
       function preview(){
         const d=s.detail

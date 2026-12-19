@@ -6,13 +6,26 @@ import {createHash} from 'node:crypto'
 
 const exec = promisify(execFile)
 const locks = new Set()
-const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo'])
-const guarded = new Set(['remoteSave','amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
+const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo','remoteList'])
+const guarded = new Set(['remoteSave','remoteRemove','pushTag','amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)
 const check = (ok, message) => { if (!ok) throw Error(message) }
 const isHash = x => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
 const contains = (files,path) => files.some(f => f.path === path)
 const stale = '仓库状态发生变化，请刷新后重新确认。'
+const validRemoteName = name => typeof name==='string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)
+const validUsername = name => typeof name==='string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(name)
+function providerFor(address){
+  if(!address)return 'custom'
+  try{
+    const host=address.includes('://')?new URL(address).hostname:(/^git@([^:]+):/.exec(address)?.[1]||'')
+    if(host==='github.com')return 'github'
+    if(host==='gitee.com')return 'gitee'
+    if(host==='gitlab.com')return 'gitlab'
+    if(host==='bitbucket.org')return 'bitbucket'
+    return 'custom'
+  }catch{return 'custom'}
+}
 
 // Only display addresses that would also be accepted as new input. Never
 // return embedded HTTP credentials, query parameters or local paths to the UI.
@@ -116,8 +129,9 @@ function parse(raw) {
 }
 
 export async function operate(cwd, request, signal) {
-  const {action, path, value, staged, mode, hash, snapshot, includeUntracked,ignoreWhitespace} = request
+  const {action, path, value, staged, mode, hash, snapshot, includeUntracked,ignoreWhitespace,remote,username} = request
   const root = await realpath(cwd)
+  check(username===undefined || validUsername(username),'Invalid account username')
   const write = !inspect.has(action)
   check(!locks.has(root), 'Git busy')
   if (write) locks.add(root)
@@ -127,7 +141,8 @@ export async function operate(cwd, request, signal) {
       // Git stash internally uses pathspec magic to remove saved files. No user
       // file names are passed to stash; forcing literal paths breaks stash -u.
       const flags = args[0]==='stash' ? [] : ['--literal-pathspecs']
-      const result = await exec('git',[...flags,'-c','core.quotepath=false',...args],{
+      const account=['push','fetch','pull','ls-remote'].includes(args[0])&&username?['-c','credential.username='+username]:[]
+      const result = await exec('git',[...flags,'-c','core.quotepath=false',...account,...args],{
         cwd:root, signal, windowsHide:true, timeout:60000, maxBuffer:4*1024*1024,
         env:gitEnv
       })
@@ -195,7 +210,7 @@ export async function operate(cwd, request, signal) {
     }
     const mustCheck = guarded.has(action) || (write && (mode!==undefined || hash!==undefined || includeUntracked))
     if (mustCheck) check(typeof snapshot==='string',stale)
-    const state = action==='status' || action==='remoteInfo' || (write && snapshot!==undefined) ? await capture() : null
+    const state = action==='status' || action==='remoteInfo' || action==='remoteList' || (write && snapshot!==undefined) ? await capture() : null
     if (write && snapshot!==undefined) check(state.snapshot===snapshot,stale)
     const status = async () => state || parse(await rawStatus())
     // Use the same target for display and push. An untracked branch publishes
@@ -220,6 +235,20 @@ export async function operate(cwd, request, signal) {
       const multiple=targets.length!==1||(pushOnly?pushUrls:urls).length!==1
       const address=multiple?'':publicAddress(targets[0])
       return {remote,ref,exists,address,pushOnly,multiple}
+    }
+    async function remoteList(){
+      const result=[]
+      for(const name of state.remotes){
+        const [urls,pushUrls]=await Promise.all(['url','pushurl'].map(async key=>{
+          const values=await git('config','--null','--get-all',`remote.${name}.${key}`)
+          return values?values.split('\0').slice(0,-1):[]
+        }))
+        const pushValues=pushUrls.length?pushUrls:urls
+        const fetch=urls.length===1?publicAddress(urls[0]):''
+        const push=pushValues.length===1?publicAddress(pushValues[0]):''
+        result.push({name,address:fetch,pushAddress:push,pushOnly:pushUrls.length>0,multiple:urls.length!==1||pushValues.length!==1,provider:providerFor(fetch||push)})
+      }
+      return result.sort((a,b)=>a.name.localeCompare(b.name))
     }
     const validateRef = async (name,tag=false) => {
       check(typeof name==='string' && name && !name.startsWith('-') && !name.startsWith('@{') && name!=='HEAD','Invalid ref')
@@ -347,20 +376,42 @@ export async function operate(cwd, request, signal) {
         }
       }
       case 'remoteInfo': return remoteInfo()
+      case 'remoteList': return remoteList()
       case 'remoteSave': {
         check(publicAddress(value),'请输入不含密码、令牌或查询参数的 HTTPS 或 Git SSH 仓库地址。')
-        const info=await remoteInfo()
-        check(info.remote===request.name&&info.pushOnly===(mode==='pushOnly'),stale)
-        check(!info.multiple,'该远程配置了多个地址，请在 Git 中单独管理。')
+        check(validRemoteName(request.name),'Invalid remote name')
+        check(['add','both','pushOnly',undefined].includes(mode),'Invalid remote mode')
+        const exists=state.remotes.includes(request.name)
+        if(mode==='add')check(!exists,'Remote already exists')
+        if(exists){
+          const [urls,pushUrls]=await Promise.all(['url','pushurl'].map(async key=>{
+            const values=await git('config','--null','--get-all',`remote.${request.name}.${key}`)
+            return values?values.split('\0').slice(0,-1):[]
+          }))
+          check(urls.length===1&&pushUrls.length<=1,'该远程配置了多个地址，请在 Git 中单独管理。')
+        }
         try {
-          if(!info.exists)await git('remote','add','--',info.remote,value)
-          else await git('remote','set-url',...(info.pushOnly?['--push']:[]),'--',info.remote,value)
+          if(!exists)await git('remote','add','--',request.name,value)
+          else if(mode==='both')await git('remote','set-url','--',request.name,value)
+          else await git('remote','set-url','--push','--',request.name,value)
         }catch{throw Error('无法保存远程地址，请检查仓库配置和写入权限。')}
+        return true
+      }
+      case 'remoteRemove': {
+        check(validRemoteName(value)&&state.remotes.includes(value),'Unknown remote')
+        await git('remote','remove','--',value)
         return true
       }
       case 'branches': return refs()
       case 'create': return hash || mode==='stay' ? git('branch',value,hash||'HEAD') : git('switch','-c',value)
       case 'tag': return git('tag',value,hash||'HEAD')
+      case 'pushTag': {
+        await validateRef(value,true)
+        check(refRows.some(([ref])=>ref==='refs/tags/'+value),'Unknown tag')
+        const target=remote||(state.remotes.includes('origin')?'origin':destination(state).remote)
+        check(validRemoteName(target)&&state.remotes.includes(target),'Unknown push remote')
+        return git('push','--no-follow-tags','--',target,'refs/tags/'+value+':refs/tags/'+value)
+      }
       case 'rename':
         await validateRef(path)
         check(refRows.some(([r])=>r==='refs/heads/'+value),stale)
@@ -460,17 +511,22 @@ export async function operate(cwd, request, signal) {
           try {return await git('push','--no-follow-tags','-u','origin','HEAD:refs/heads/main')}
           catch(e) {throw Error('本地已改名为 main，推送失败：'+e.message)}
         }
-        const {remote,ref}=destination(s)
-        return git('push','--no-follow-tags',...(s.upstream?[]:['-u']),'--',remote,'HEAD:'+ref)
+        if(remote){
+          check(validRemoteName(remote)&&s.remotes.includes(remote),'Unknown push remote')
+          return git('push','--no-follow-tags','--',remote,'HEAD:refs/heads/'+s.branch)
+        }
+        const {remote:target,ref}=destination(s)
+        return git('push','--no-follow-tags',...(s.upstream?[]:['-u']),'--',target,'HEAD:'+ref)
       }
       case 'commitPush': {
         const s=state
         check(typeof value==='string' && value.trim() && value.length<=8000,'Invalid commit message')
         check(s.branch!=='(detached)' && !s.conflict.length && !s.merging && s.staged.length>0,'Check the current branch, staged changes and conflicts')
-        const {remote,ref}=destination(s)
-        check(s.remotes.includes(remote),'No remote configured')
+        const target=remote||destination(s).remote
+        const ref=remote?'refs/heads/'+s.branch:destination(s).ref
+        check(validRemoteName(target)&&s.remotes.includes(target),'No remote configured')
         const committed=await git('commit','-m',value)
-        try {await git('push','--no-follow-tags',...(s.upstream?[]:['-u']),'--',remote,'HEAD:'+ref)}
+        try {await git('push','--no-follow-tags',...(remote||s.upstream?[]:['-u']),'--',target,'HEAD:'+ref)}
         catch(e) {throw Error('本地提交已成功，但推送失败：'+e.message)}
         return committed
       }

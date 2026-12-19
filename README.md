@@ -38,9 +38,22 @@
 * 删除未跟踪文件无法通过 Git 历史找回。忽略文件只会添加 `.gitignore` 规则，不会删除文件。
 * 需要撤回最近一次提交时，展开 **提交更改**，点击 **撤回上次提交**。它会撤回提交，保留文件改动并取消暂存；确认画面会显示前后提交和说明。不会修改远程仓库；第一次提交没有上一条提交，无法用此按钮撤回。
 
-## 设置远程仓库并推送
+## 多平台账号与远程仓库管理
 
-远程仓库是 Git 用来获取或分享代码的地址。先在 **凭据与署名 → 远程仓库地址** 填入地址，例如：
+在 **凭据与署名 → 账号管理** 中统一查看已登录的 GitHub 系统账号和已保存的多平台账号。点击右上角 **＋**，选择「GitHub 系统登录」走浏览器登录，或选择「多平台账号配置」添加 GitHub、Gitee、GitLab、Gitea、Bitbucket、其他平台的账号配置：平台、用户名、提交邮箱、服务域名，以及可选的访问令牌。选择「使用并设为署名」会把该账号写入当前仓库的本地 `user.name` / `user.email`。访问令牌只会发送到本机 **Git Credential Manager** 保存，不写入浏览器存储或仓库配置；不填写令牌时使用凭据管理器中已有的凭据。Gitee 等平台请先在对应网站创建具有仓库推送权限的个人访问令牌。
+
+在 **远程仓库管理** 中可以列出当前仓库的所有远程，例如 `origin` 对应 GitHub、`gitee` 对应 Gitee。支持：
+
+* **添加远程**：填写远程名称（如 `origin`、`gitee`、`upstream`）和仓库地址。
+* **编辑远程**：修改获取地址或独立推送地址；含凭据、查询参数或多个地址的远程地址会被隐藏，需要先在 Git 中清理。
+* **移除远程**：需要在确认页输入远程名称。删除远程配置不会删除本地分支。
+* **绑定推送账号**：为每个远程选择之前保存的账号配置。推送当前分支、推送标签、单个远程的获取和当前上游拉取时，会把绑定的用户名传给 Git 凭据管理器选择对应账号。
+
+点击 **状态 → 推送** 或 **提交并推送** 时，确认页可以切换目标远程；只向所选远程推送当前分支，不会推送标签。**拉取**仍只允许快进，获取全部远程时由 Git 使用默认凭据。
+
+## 设置远程仓库地址并推送
+
+远程仓库是 Git 用来获取或分享代码的地址。在 **凭据与署名 → 远程仓库管理** 中添加或编辑地址，例如：
 
 ```text
 https://github.com/owner/repo.git
@@ -49,13 +62,13 @@ git@github.com:owner/repo.git
 
 只填写仓库地址，**不要把密码或访问令牌写进地址**。保存地址不会上传代码，也不会创建 GitHub 仓库。
 
-然后在 **状态** 里点 **推送**。确认画面会显示推送的分支和远程地址；核对无误后才会执行。如果你使用私有仓库，请先登录 Git Credential Manager，或在系统 Git 中配置 SSH。
+然后在 **状态** 里点 **推送**。确认画面会显示所选远程、推送的分支和公开地址；核对无误后才会执行。如果使用私有仓库，请先保存账号凭据，或在系统 Git 中配置 SSH。
 
 **拉取**会从远端获取更新，但目前只允许快进更新。推送或拉取都可能因网络、权限或远端改动失败；按提示检查后重试。
 
 ## 管理分支、提交和储藏
 
-* **分支**：查看本地分支、远程分支和标签；可以创建、切换、重命名或合并分支。合并可选快进、普通合并或生成单独的合并提交。
+* **分支**：查看本地分支、远程分支和标签；可以创建、切换、重命名或合并分支。合并可选快进、普通合并或生成单独的合并提交。打开某个标签的菜单，点击 **推送标签**，可将该标签推送到所选远程；不会强制覆盖远端同名标签。
 * **提交**：查看彩色分支图。圆点表示提交，双圈表示合并提交，线条显示分叉和汇合。可以搜索作者、说明和哈希，点提交查看文件及差异，也可以从历史创建分支或标签、执行 Soft/Mixed 重置。普通提交详情中还可以点击 **撤销此提交**：它通过 Revert 创建一条新的反向提交，不改写已有历史；要求工作区干净，若遇到冲突会自动中止，之后到状态页推送新提交。初始提交和合并提交暂不支持此按钮。
 * **储藏**：临时收起还不准备提交的改动。之后可应用并保留、弹出，或删除储藏。删除和清空储藏无法通过本插件撤销。
 
@@ -95,7 +108,7 @@ git@github.com:owner/repo.git
 包名：`dsh-branchlight-git`。源代码位于本目录，测试可用 Node.js 运行：
 
 ```text
-node --test client.test.mjs client-render.test.mjs test.mjs advanced.test.mjs undo.test.mjs commitpush.test.mjs hunk.test.mjs revertcommit.test.mjs tree-history.test.mjs host.test.mjs draft.test.mjs repos.test.mjs identity.test.mjs
+node --test client.test.mjs client-render.test.mjs test.mjs advanced.test.mjs undo.test.mjs commitpush.test.mjs hunk.test.mjs revertcommit.test.mjs tree-history.test.mjs remotes-tags.test.mjs host.test.mjs draft.test.mjs repos.test.mjs identity.test.mjs
 ```
 
 本项目参考了 [AiCode 的 Git 源码](https://github.com/jieapi/AiCode/tree/main/app/src/main/java/com/aicode/feature/git)和[使用指南](https://github.com/jieapi/AiCode/blob/main/docs-site/docs/guide/git.md)。项目按 **GNU GPL v3.0（GPL-3.0-only）** 发布；分发时请一并保留 [许可证全文](./LICENSE) 和来源说明。

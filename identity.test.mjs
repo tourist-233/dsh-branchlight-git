@@ -11,8 +11,10 @@ test('identity command boundaries', async t => {
   const calls = []
   const config = new Map()
   const fake = t.mock.method(cp,'spawn',(exe,args,opts) => {
-    calls.push({exe,args,opts})
+    const record={exe,args,opts};calls.push(record)
     const child = new EventEmitter()
+    let stdin=''
+    if (opts.stdio[0] === 'pipe') child.stdin={on(){},end(data){stdin=data}}
     if (opts.stdio[1] === 'pipe') child.stdout = new PassThrough()
     if (opts.stdio[2] === 'pipe') child.stderr = new PassThrough()
     queueMicrotask(() => {
@@ -28,6 +30,7 @@ test('identity command boundaries', async t => {
         output = 'warning: not an account\r\nalice\r\ninvalid text\r\nhttps://example.invalid\r\nBob-2\r\nalice'
         child.stderr?.end(output+'\n')
       } else child.stdout?.end(output+'\n')
+      record.input=stdin
       child.emit('close',code)
     })
     return child
@@ -59,6 +62,18 @@ test('identity command boundaries', async t => {
   assert.deepEqual(await identity(process.cwd(),{action:'identitySave',name,email}),{name,email,localName:name,localEmail:email})
   const writes=calls.filter(c=>c.args[0]==='config'&&!c.args.includes('--get'))
   assert.deepEqual(writes.map(c=>c.args),[['config','--local','user.name',name],['config','--local','user.email',email]])
+  const beforeStore=calls.length
+  await assert.rejects(action('accountStore',{provider:'gitee',host:'bad/host',username:'alice',value:'secret-token'}))
+  await assert.rejects(action('accountStore',{provider:'gitee',host:'gitee.com',username:'bad name',value:'secret-token'}))
+  await assert.rejects(action('accountStore',{provider:'gitee',host:'gitee.com',username:'alice',value:'secret\ntoken'}))
+  assert.equal(calls.length,beforeStore)
+  assert.deepEqual(await action('accountStore',{provider:'gitee',host:'gitee.com',username:'alice',value:'secret-token'}),{ok:true})
+  assert.equal(calls.length,beforeStore+1)
+  const stored=calls.at(-1)
+  assert.deepEqual(stored.args,['credential-manager','store'])
+  assert.equal(stored.opts.stdio[0],'pipe')
+  assert.equal(stored.input,'protocol=https\nhost=gitee.com\nusername=alice\npassword=secret-token\n\n')
+  assert(!stored.args.join(' ').includes('secret-token'))
   fake.mock.mockImplementation(()=>{throw Error('private subprocess details')})
   assert.deepEqual(await action('githubAccounts'),{available:false,accounts:[]})
   for (const key of ['githubLogin','githubLogout','credentialManager','identity']) {

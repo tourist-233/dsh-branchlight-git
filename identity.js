@@ -4,7 +4,7 @@ import { join, relative } from 'node:path'
 
 // Only capture the two author fields, repository root and public account names.
 // OAuth, sign-out and control panel commands never pipe output into the plugin.
-function command(exe, args, cwd, signal, { read = false, readErr = false, optional = false, login = false } = {}) {
+function command(exe, args, cwd, signal, { read = false, readErr = false, optional = false, login = false, input } = {}) {
   const env = { ...process.env }
   for (const key of Object.keys(env)) {
     if (/^(GIT_(DIR|COMMON_DIR|WORK_TREE|CONFIG.*|EXEC_PATH|TRACE.*|ASKPASS)|GCM_TRACE.*)$/i.test(key)) delete env[key]
@@ -13,8 +13,12 @@ function command(exe, args, cwd, signal, { read = false, readErr = false, option
   return new Promise((resolve, reject) => {
     const child = spawn(exe, args, {
       cwd, signal, env, windowsHide: true, timeout: login ? 300000 : 15000,
-      stdio: ['ignore', read ? 'pipe' : 'ignore', readErr ? 'pipe' : 'ignore'],
+      stdio: [input === undefined ? 'ignore' : 'pipe', read ? 'pipe' : 'ignore', readErr ? 'pipe' : 'ignore'],
     })
+    if (input !== undefined) {
+      child.stdin?.on('error', () => {})
+      child.stdin?.end(input)
+    }
     let text = '', diagnostics = '', total = 0
     const collect = (stream, append) => stream?.setEncoding('utf8').on('data', chunk => {
       total += chunk.length
@@ -56,6 +60,17 @@ async function signature(root, request, signal) {
 export async function identity(root, request, signal) {
   const { action, name, email, value } = request
   if (signal?.aborted) throw Error('操作已取消。')
+  const system = join(process.env.SystemRoot || 'C:\\Windows','System32')
+  if (action === 'accountStore') {
+    const { provider = 'custom', host, username } = request
+    const validHost = typeof host === 'string' && host.length <= 253 && !host.includes('..') && /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(host)
+    if (!['github','gitee','gitlab','gitea','bitbucket','custom'].includes(provider) || !validHost || !handle.test(username || '') ||
+        typeof value !== 'string' || !value || value.length > 4096 || /[\r\n\0]/.test(value)) throw Error('请填写有效的账号信息和访问令牌。')
+    try {
+      await command('git', ['credential-manager','store'], system, signal, { input: `protocol=https\nhost=${host}\nusername=${username}\npassword=${value}\n\n` })
+    } catch { throw Error('无法将访问令牌保存到 Git Credential Manager，请检查本机凭据管理器。') }
+    return { ok: true }
+  }
   if (action === 'identity' || action === 'identitySave') {
     if (action === 'identitySave' && (!validName(name) || !validEmail(email))) throw Error('请填写有效的 Git 姓名与邮箱。')
     try { return await signature(root, request, signal) }
@@ -63,7 +78,6 @@ export async function identity(root, request, signal) {
   }
 
   // Do not let a repository's local configuration customize the login provider.
-  const system = join(process.env.SystemRoot || 'C:\\Windows','System32')
   const gcm = (args, options) => command('git', ['credential-manager','github',...args], system, signal, options)
   const accounts = async () => {
     const names = (await gcm(['list','--no-ui'], {read:true, readErr:true})).split(/\r?\n/)
