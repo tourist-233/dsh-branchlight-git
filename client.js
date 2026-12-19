@@ -16,6 +16,7 @@ window.__ModuleLoader__.load({
       unstagedDraftNote:['当前没有暂存文件，将使用已跟踪文件的工作区差异；不会自动暂存。','No staged files. Tracked working-tree changes will be used without staging them.'],
       draftHint:['AI 生成只读取 Git 差异，不读取未跟踪文件；请先暂存要描述的文件。','AI reads Git diffs, not untracked files. Stage files to describe first.'],
       filtered:['清空筛选后可批量操作','Clear the filter to enable bulk actions'],
+      historyRefreshNotice:['检测到新的提交；已保留当前已加载的历史。','New commits found. Loaded history has been preserved.'],
       title:['枝光 Git','Branchlight Git'],chat:['返回聊天','Back to chat'],stashTab:['储藏','Stashes'],preview:['差异预览','Diff preview'],choose:['选择左侧文件查看差异','Choose a file to view its diff'],filter:['筛选文件路径','Filter files by path'],changes:['文件变更','Changes'],
       selectSession:['请先选择一个本地会话','Select a local session first'],
       currentFile:['用记事本打开当前版本','Open working copy in Notepad'],keepFile:['取消暂存，保留文件','Unstage and keep file'],restoreBoth:['从 HEAD 恢复暂存区和工作区。','Restore the index and working copy from HEAD.'],restoreWork:['从暂存区恢复工作区文件。','Restore the working copy from the index.'],
@@ -134,6 +135,12 @@ window.__ModuleLoader__.load({
       })
       return {width,graph}
     }
+    function mergeHistory(existing,incoming){
+      if(!existing.length)return {rows:incoming,changed:false}
+      if(!incoming.length||!existing.some(row=>incoming.some(next=>next.hash===row.hash)))return {rows:existing,changed:true}
+      const seen=new Set(incoming.map(row=>row.hash))
+      return {rows:[...incoming,...existing.filter(row=>!seen.has(row.hash))],changed:false}
+    }
     const ink=lane=>['#5278df','#39a572','#be79dd','#da8741','#199fae','#d45c85'][lane%6]
     function Lane({item,width,filtered}){
       const step=width>8?14:20
@@ -209,9 +216,10 @@ window.__ModuleLoader__.load({
       }
       return {header:header.join('\n'),hunks}
     }
-    function buildFileTree(files){
+    function buildFileTree(files,visibleLimit=Infinity){
       const root={dirs:new Map(),files:[]}
-      for(const file of files){
+      const ordered=[...files].sort((a,b)=>a.path.localeCompare(b.path))
+      for(const file of ordered){
         const parts=file.path.split('/')
         let node=root
         for(const name of parts.slice(0,-1)){
@@ -222,6 +230,18 @@ window.__ModuleLoader__.load({
       }
       const count=node=>{node.count=node.files.length;for(const child of node.dirs.values())node.count+=count(child);return node.count}
       count(root)
+      let remaining=visibleLimit
+      const trim=node=>{
+        node.files=node.files.slice(0,remaining);remaining-=node.files.length
+        for(const [name,child] of node.dirs){
+          if(remaining<=0){trimEmpty(child);continue}
+          trim(child)
+        }
+        node.visibleCount=node.files.length
+        for(const child of node.dirs.values())node.visibleCount+=child.visibleCount
+      }
+      const trimEmpty=node=>{node.files=[];node.visibleCount=0;for(const child of node.dirs.values())trimEmpty(child)}
+      if(Number.isFinite(visibleLimit))trim(root)
       return root
     }
     function Panel({ctx,sessionId,GitIcon,embedded=false}) {
@@ -254,20 +274,25 @@ window.__ModuleLoader__.load({
         if(!autoRefresh||!sessionId||!data||data.empty)return
         let timer
         let active=false
+        let generation=0
         const run=async()=>{
           if(!active||autoPaused||lock.current||refreshLock.current||document.visibilityState!=='visible')return
           const focused=document.activeElement
           const typing=focused&&(focused.tagName==='TEXTAREA'||focused.tagName==='SELECT'||focused.isContentEditable||(focused.tagName==='INPUT'&&!['checkbox','radio','button','submit'].includes(focused.type)))
           if(typing&&pane.current?.contains(focused))return
           refreshLock.current=true
+          const requestGeneration=++generation,requestTab=s.tab,requestRepo=s.repo,requestRoot=data.root
           try{
-            const latest=await call({action:'status'},s.repo,s.workspace)
-            if(active&&!lock.current&&latest.root===data.root){
+            const latest=await call({action:'status'},requestRepo,s.workspace)
+            if(active&&!lock.current&&generation===requestGeneration&&s.tab===requestTab&&s.repo===requestRepo&&latest.root===requestRoot){
               set({data:latest})
-              if(s.tab==='branches'||s.tab==='history'){
-                const listing=await call({action:s.tab,...(s.tab==='history'?{mode:'graph',limit:150}:{})},s.repo,s.workspace)
-                if(active&&!lock.current){
-                  if(s.tab==='history')set({rows:listing.rows,more:listing.more})
+              if(requestTab==='branches'||requestTab==='history'){
+                const listing=await call({action:requestTab,...(requestTab==='history'?{mode:'graph',limit:150}:{})},requestRepo,s.workspace)
+                if(active&&!lock.current&&generation===requestGeneration&&s.tab===requestTab&&s.repo===requestRepo){
+                  if(requestTab==='history'){
+                    const merged=mergeHistory(s.rows,listing.rows)
+                    set({rows:merged.rows,more:listing.more||merged.rows.length>listing.rows.length,...(merged.changed?{notice:t('historyRefreshNotice')}:{})})
+                  }
                   else set({rows:listing})
                 }
               }
@@ -443,7 +468,7 @@ window.__ModuleLoader__.load({
           btn('···',()=>menu({k,...f}),false,'',t('actions')+' · '+f.path),
           btn(staged?'−':'＋',()=>k==='conflict'?ask(action,undefined,{path:f.path}):load(s.tab,{action,path:f.path}),false,'',t(action)+' · '+f.path))
         if(treeMode){
-          const tree=buildFileTree([...files].sort((a,b)=>a.path.localeCompare(b.path)).slice(0,s.limit))
+          const tree=buildFileTree(files,s.limit)
           const dirRows=(node,base='')=>{
             const output=[]
             for(const [name,child] of node.dirs){
@@ -451,7 +476,7 @@ window.__ModuleLoader__.load({
               output.push(
                 h('details',{key:dirPath,open:true,className:base?'nested':''},
                   h('summary',null,
-                    h('span',{className:'grow'},name+'/'),
+                    h('span',{className:'grow'},name+'/',h('small',{className:'sub'},' · '+child.count)),
                     row(
                       child.count>500&&h('small',{className:'sub'},t('treeLimit')),
                       btn(staged?'−':'＋',e=>{
@@ -678,7 +703,7 @@ window.__ModuleLoader__.load({
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           sessionId?body():h('section',{className:'placeholder'},t('selectSession'))))
     }
-    return {inject:['slots','locale','connection','layout'],parsePatch,buildFileTree,Panel,apply(ctx){
+    return {inject:['slots','locale','connection','layout'],parsePatch,buildFileTree,mergeHistory,Panel,apply(ctx){
       for(const [i,lang] of ['zh','en'].entries())ctx.effect(()=>ctx.locale.register('branchlightGit',lang,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))))
       const id='branchlight-git',t=ctx.locale.bind('branchlightGit')
       function WorkspaceGit({useSessions}){

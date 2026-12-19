@@ -27,6 +27,16 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   assert.equal(tree.files[0].name,'README.md')
   assert.equal(tree.dirs.get('src').files[0].name,'a.js')
   assert.equal(tree.dirs.get('src').dirs.get('sub').files[0].name,'b.js')
+  const first={hash:'a'},older={hash:'b'},newer={hash:'c'}
+  const merged=plugin.mergeHistory([first,older],[newer,first])
+  assert.equal(merged.changed,false);assert.deepEqual(Array.from(merged.rows,row=>row.hash),['c','a','b'])
+  const reset=plugin.mergeHistory([first,older],[{hash:'x'}])
+  assert.equal(reset.changed,true);assert.deepEqual(Array.from(reset.rows,row=>row.hash),['a','b'])
+  const many=Array.from({length:501},(_,i)=>({path:`src/new-${i}.js`,code:'?'}))
+  const limited=plugin.buildFileTree(many,100)
+  assert.equal(limited.dirs.get('src').count,501,'tree keeps the full subtree count for the batch-action guard')
+  assert.equal(limited.dirs.get('src').visibleCount,100,'tree limits rendered entries without losing total counts')
+  assert.equal(limited.dirs.get('src').files.length,100,'only the visible file page is rendered')
   const registrations=[]
   plugin.apply({
     effect(fn){return fn()},
