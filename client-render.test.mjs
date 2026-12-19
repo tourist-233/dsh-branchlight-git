@@ -93,6 +93,7 @@ function textOf(node){
 }
 const button=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='button'&&textOf(node)===label)found=node});return found}
 const field=(tree,placeholder)=>{let found;walk(tree,node=>{if(!found&&node.type==='input'&&node.props.placeholder===placeholder)found=node});return found}
+const inputByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='input'&&node.props['aria-label']===label)found=node});return found}
 const selectByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='select'&&node.props['aria-label']===label)found=node});return found}
 const tick=()=>new Promise(resolve=>setTimeout(resolve,15))
 
@@ -124,9 +125,14 @@ test('multi-provider account profiles, remote management, bound account push and
   const h=harness();h.render();await tick()
   await button(h.tree,'identity').props.onClick();await tick()
   assert(textOf(h.tree).includes('accounts')&&textOf(h.tree).includes('remoteManage'),'account and remote management panels render')
-  await button(h.tree,'＋').props.onClick();await tick()
-  assert(button(h.tree,'addGithub')&&button(h.tree,'addPlatform'),'plus button offers GitHub system sign-in and multi-platform configuration')
+  assert(button(h.tree,'addGithub')&&button(h.tree,'addPlatform'),'both account methods are visible by default at the bottom of the account section')
+  assert(!button(h.tree,'＋'),'the plus button is removed from account management')
   assert(!field(h.tree,'profileUsername'),'multi-platform form stays hidden until selected')
+  assert(!inputByLabel(h.tree,'remoteAddress'),'remote editor is closed until a remote is edited')
+  const editRemoteButton=button(h.tree,'editRemote')
+  assert(editRemoteButton,'remote edit action is available')
+  await editRemoteButton.props.onClick();await tick()
+  assert.equal(inputByLabel(h.tree,'remoteAddress').props.value,'https://github.com/alice/project.git','clicking edit opens the remote editor with its address')
   await button(h.tree,'addPlatform').props.onClick();await tick()
   selectByLabel(h.tree,'profileProvider').props.onChange({target:{value:'gitee'}})
   assert.equal(field(h.tree,'profileHost').props.value,'gitee.com')

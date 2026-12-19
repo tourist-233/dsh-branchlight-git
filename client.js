@@ -12,8 +12,8 @@ window.__ModuleLoader__.load({
       configure:['设置远程仓库','Configure remote'],savedRemote:['地址已保存。提交后到「状态」点击「推送」。','URL saved. After committing, use Push on the Status tab.'],
       graph:['分支图','Graph'],compact:['列表','List'],records:['提交记录','Commits'],end:['没有更多了','End of history'],mergeNode:['合并提交','Merge commit'],emptySubject:['无提交说明','Untitled commit'],historyChanged:['历史已更新，请刷新后再加载。','History changed. Refresh before loading more.'],
       githubConnected:['GitHub 已连接','GitHub connected'],addAccount:['添加另一个 GitHub 账号','Add another GitHub account'],
-      accounts:['账号管理','Accounts'],accountAdd:['添加账号','Add account'],addGithub:['GitHub 系统登录','GitHub system sign-in'],addPlatform:['多平台账号配置','Multi-platform account'],noAccounts:['还没有账号，点击右上角 ＋ 添加。','No accounts yet. Click + in the top-right to add one.'],addProfile:['保存账号配置','Save account profile'],profileProvider:['平台','Provider'],profileUsername:['账号用户名','Username'],profileEmail:['提交邮箱','Commit email'],profileHost:['服务域名','Host'],profileToken:['访问令牌（可选）','Access token (optional)'],tokenHint:['填写令牌时会存入本机 Git Credential Manager，不写入浏览器配置或仓库；不填写则使用凭据管理器中已有的凭据。','A token is stored in the local Git Credential Manager, never in browser storage or the repository. Leave blank to use existing credentials.'],
-      profileHelp:['统一管理 GitHub 系统登录和多平台账号配置；点击右上角 ＋ 选择要添加的账号类型。','Manage GitHub system sign-ins and multi-platform account profiles in one place. Click + to choose an account type.'],activeProfile:['当前署名账号','Current identity account'],useProfile:['使用并设为署名','Use and set identity'],removeProfile:['移除配置','Remove profile'],profileAdded:['账号配置已保存','Account profile saved'],profileApplied:['已切换仓库署名账号','Repository identity account changed'],profileInvalid:['请填写有效的平台、用户名、提交邮箱和域名。','Enter a valid provider, username, commit email and host.'],noProfiles:['还没有账号配置','No account profiles yet'],systemGithub:['GitHub 系统登录','GitHub system sign-in'],
+      accounts:['账号管理','Accounts'],addGithub:['GitHub快捷登录','GitHub quick sign-in'],addPlatform:['手动配置凭证','Configure credentials manually'],noAccounts:['还没有账号，请选择下方的登录或配置方式。','No accounts yet. Choose a sign-in or configuration method below.'],addProfile:['保存账号配置','Save account profile'],profileProvider:['平台','Provider'],profileUsername:['账号用户名','Username'],profileEmail:['提交邮箱','Commit email'],profileHost:['服务域名','Host'],profileToken:['访问令牌（可选）','Access token (optional)'],tokenHint:['填写令牌时会存入本机 Git Credential Manager，不写入浏览器配置或仓库；不填写则使用凭据管理器中已有的凭据。','A token is stored in the local Git Credential Manager, never in browser storage or the repository. Leave blank to use existing credentials.'],
+      profileHelp:['统一管理 GitHub 快捷登录和手动配置的多平台账号凭证。','Manage quick GitHub sign-ins and manually configured multi-platform credentials in one place.'],activeProfile:['当前署名账号','Current identity account'],useProfile:['使用并设为署名','Use and set identity'],removeProfile:['移除配置','Remove profile'],profileAdded:['账号配置已保存','Account profile saved'],profileApplied:['已切换仓库署名账号','Repository identity account changed'],profileInvalid:['请填写有效的平台、用户名、提交邮箱和域名。','Enter a valid provider, username, commit email and host.'],noProfiles:['还没有账号配置','No account profiles yet'],systemGithub:['GitHub 系统登录','GitHub system sign-in'],
       remoteManage:['远程仓库管理','Remotes'],addRemote:['添加远程','Add remote'],remoteName:['远程名称，例如 origin、gitee','Remote name, e.g. origin or gitee'],newRemoteUrl:['新远程仓库地址','New remote URL'],editRemote:['编辑','Edit'],removeRemote:['移除远程','Remove remote'],remoteRemoved:['远程已移除','Remote removed'],remoteListEmpty:['尚未配置远程仓库。','No remotes configured yet.'],bindAccount:['绑定推送账号','Bound push account'],noBoundAccount:['使用系统默认账号','Use system default'],remoteNameInvalid:['远程名称只能包含字母、数字、点、下划线和短横线。','Remote names may use letters, numbers, dots, underscores and hyphens.'],remoteExists:['远程名称已存在。','A remote with this name already exists.'],
       pushTag:['推送标签','Push tag'],pushTagHelp:['将选定的本地标签推送到所选远程；不会强制覆盖远端同名标签。','Push the selected local tag to the chosen remote without force-overwriting a remote tag.'],noRemoteConfigured:['没有可用的远程仓库，请先在「凭据与署名」中添加远程。','No remote available. Add one under Credentials & identity first.'],tagRemote:['标签推送目标','Tag destination'],
       github:['GitHub','GitHub'],gitee:['Gitee','Gitee'],gitlab:['GitLab','GitLab'],gitea:['Gitea','Gitea'],bitbucket:['Bitbucket','Bitbucket'],custom:['其他平台','Other'],
@@ -366,10 +366,6 @@ window.__ModuleLoader__.load({
         set({...closed,workspace,repos,data:null})
         try{await refresh('status',repo,workspace);set({repos})}catch(e){set({page:'repositories',repo:'.'});throw e}
       })
-      async function readRemote(){
-        const remote=await call({action:'remoteInfo'})
-        set({remote,remoteUrl:remote.address})
-      }
       function reloadLocalAccounts(root){
         const accounts=readLocalAccounts(root)
         set(accounts)
@@ -414,7 +410,6 @@ window.__ModuleLoader__.load({
         set(await call({action:'githubAccounts'}))
         if(data&&!data.empty)set({remoteList:await call({action:'remoteList'})})
         if(data?.root)reloadLocalAccounts(data.root)
-        if(data&&!data.empty&&!pending)await readRemote()
       }
       async function pushRemote(chosen){
         const list=await call({action:'remoteList'})
@@ -479,7 +474,7 @@ window.__ModuleLoader__.load({
           const next=await call({action:'status'})
           set({data:next})
           set({remoteList:await call({action:'remoteList'})})
-          await readRemote();return
+          return
         }
         if(action==='remoteRemove'){
           const next=await call({action:'status'})
@@ -563,6 +558,7 @@ window.__ModuleLoader__.load({
       function remoteManager(){
         if(!data||data.empty)return null
         return h('section',null,h('strong',null,t('remoteManage')),
+          remoteEditor(),
           !s.remoteList.length&&h('p',{className:'sub'},t('remoteListEmpty')),
           s.remoteList.map(item=>h('div',{key:item.name,className:'remoteItem'},
             h('div',{className:'row'},h('strong',null,item.name),h('span',{className:'sub'},t(item.provider||'custom')),btn(t('editRemote'),()=>editRemote(item)),btn(t('removeRemote'),()=>ask('remoteRemove',item.name),false,'bad')),
@@ -570,14 +566,13 @@ window.__ModuleLoader__.load({
             item.pushOnly&&h('div',{className:'mono sub'},'push → '+(item.pushAddress||t('remoteHidden'))),
             h('div',{className:'row'},h('small',null,t('bindAccount')),h('select',{value:s.remoteAccounts[item.name]||'',disabled:busy,'aria-label':t('bindAccount')+' · '+item.name,onChange:e=>bindProfile(item.name,e.target.value)},h('option',{value:''},t('noBoundAccount')),...s.profiles.map(profile=>h('option',{key:profile.id,value:profile.id},profile.username+' · '+t(profile.provider)))))
           )),
-          remoteEditor(),
           h('strong',null,t('addRemote')),
           h('div',{className:'row'},input('newRemoteName','remoteName'),input('newRemoteUrl','newRemoteUrl')),
           btn(t('addRemote'),addRemoteReview,!s.newRemoteName.trim()||!s.newRemoteUrl.trim(),'active'))
       }
       function profile(){return h(R.Fragment,null,h('strong',null,t('identity')),
         data&&!data.empty&&h('section',null,h('small',null,data.root),input('author','author'),input('email','email'),btn(t('identitySave'),()=>ask('identitySave',undefined,{name:s.author.trim(),email:s.email.trim()}),!s.author.trim()||!s.email.trim(),'active')),
-        h('section',null,h('div',{className:'row'},h('strong',{className:'grow'},t('accounts')),btn('＋',()=>set(s.accountAdd?{accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''}:{accountAdd:'menu',error:'',notice:''}),false,'active',t('accountAdd'))),
+        h('section',null,h('strong',null,t('accounts')),
           h('p',{className:'sub'},t('profileHelp')),
           !s.profiles.length&&!s.accounts.length&&h('p',{className:'sub'},t('noAccounts')),
           ...s.profiles.map(profile=>h('div',{key:profile.id,className:'accountCard'},
@@ -587,10 +582,10 @@ window.__ModuleLoader__.load({
           ...s.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
             h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
             h('div',{className:'row'},btn(t('githubLogout'),()=>ask('githubLogout',account),false,'bad')))),
-          s.accountAdd==='menu'&&h('div',{className:'row'},
-            btn(t('addGithub'),()=>{set({accountAdd:null});ask('githubLogin')},!s.available,'active',!s.available?t('gcm'):t('addGithub')),
-            btn(t('addPlatform'),()=>set({accountAdd:'profile',error:'',notice:''}),false,'active')),
-          s.accountAdd==='menu'&&!s.available&&h('p',{className:'sub'},t('gcm')),
+          h('div',{className:'row'},
+            btn(t('addGithub'),()=>{set({accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''});ask('githubLogin')},!s.available,'active',!s.available?t('gcm'):t('addGithub')),
+            btn(t('addPlatform'),()=>set(s.accountAdd==='profile'?{accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''}:{accountAdd:'profile',error:'',notice:''}),false,s.accountAdd==='profile'?'active':'')),
+          !s.available&&h('p',{className:'sub'},t('gcm')),
           s.accountAdd==='profile'&&h(R.Fragment,null,
             h('strong',null,t('addProfile')),
             h('div',{className:'row'},h('select',{value:s.profileProvider,disabled:busy,'aria-label':t('profileProvider'),onChange:e=>{
