@@ -63,6 +63,10 @@ function harness(){
       if(action==='remoteList')return {ok:true,value:remotes}
       if(action==='branches')return {ok:true,value:['refs/heads/main','refs/tags/v1']}
       if(action==='accountStore')return {ok:true,value:{ok:true}}
+      if(action==='create'){
+        if(payload.request.mode!=='stay')status.branch=payload.request.value
+        return {ok:true,value:''}
+      }
       if(action==='remoteSave'){
         remotes=[...remotes.filter(item=>item.name!==payload.request.name),{name:payload.request.name,address:payload.request.value,pushAddress:'',pushOnly:payload.request.mode==='pushOnly',multiple:false,provider:payload.request.name==='gitee'?'gitee':'custom'}]
         return {ok:true,value:true}
@@ -166,4 +170,16 @@ test('multi-provider account profiles, remote management, bound account push and
   await button(h.tree,'confirm · pushTag').props.onClick();await tick()
   const tagged=h.calls.filter(call=>call.action==='pushTag').at(-1)
   assert.deepEqual({value:tagged.value,remote:tagged.remote,username:tagged.username},{value:'v1',remote:'gitee',username:'alice'})
+})
+
+test('creating a branch shows a readable completion notice without raw command output',async()=>{
+  const h=harness();h.render();await tick()
+  await button(h.tree,'branches').props.onClick();await tick()
+  field(h.tree,'name').props.onChange({target:{value:'feature'}})
+  await button(h.tree,'create').props.onClick();await tick()
+  assert(textOf(h.tree).includes('main → feature'),'review shows the new branch name')
+  await button(h.tree,'confirm · create').props.onClick();await tick()
+  const notice=textOf(h.tree)
+  assert(notice.includes('create · done'),'completion notice uses readable action and status labels')
+  assert(h.calls.some(call=>call.action==='create'&&call.value==='feature'))
 })

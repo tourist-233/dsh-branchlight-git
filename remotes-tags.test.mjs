@@ -36,6 +36,10 @@ test('multiple remotes can be added, edited, listed and removed with snapshot pr
     await call('remoteRemove',{value:'gitee'})
     list=await operate(root,{action:'remoteList'})
     assert.deepEqual(list.map(item=>item.name),['github'])
+    for(const value of ['bad name','feature..x','topic.lock','-leading']){
+      await assert.rejects(call('create',{value}),error=>/分支或标签名称无效/.test(error.message)&&error.message!=='1')
+    }
+    await assert.rejects(call('tag',{value:'bad tag'}),/分支或标签名称无效/)
   }finally{
     if(dirname(root)===base&&basename(root).startsWith('branchlight-remotes-'))await rm(root,{recursive:true,force:true,maxRetries:3})
   }

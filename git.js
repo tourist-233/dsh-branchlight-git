@@ -151,7 +151,8 @@ export async function operate(cwd, request, signal) {
       if(args[0]==='config'&&args.includes('--get-all')&&e.code===1)return ''
       if (args[0]==='diff' && args.includes('--no-index') && e.code === 1 && e.stdout) return e.stdout
       if (args[0]==='merge-base' && e.code===1) throw Error('分支尚未合入当前分支，不能删除。')
-      throw Error((e.stderr || e.stdout || e.code?.toString() || 'Git failed').replace(/(https?:\/\/)[^/\s]+@/gi,'$1***@').slice(0,2000))
+      const detail=e.stderr || e.stdout || (e.code!==undefined?`Git 命令执行失败（退出码 ${e.code}）`:'Git failed')
+      throw Error(detail.replace(/(https?:\/\/)[^/\s]+@/gi,'$1***@').slice(0,2000))
     }
   }
   function applyPatch(input,reverse){
@@ -251,8 +252,9 @@ export async function operate(cwd, request, signal) {
       return result.sort((a,b)=>a.name.localeCompare(b.name))
     }
     const validateRef = async (name,tag=false) => {
-      check(typeof name==='string' && name && !name.startsWith('-') && !name.startsWith('@{') && name!=='HEAD','Invalid ref')
-      await git('check-ref-format',`refs/${tag?'tags':'heads'}/${name}`)
+      check(typeof name==='string' && name && !name.startsWith('-') && !name.startsWith('@{') && name!=='HEAD','分支或标签名称无效，请检查名称是否为空、以短横线开头或使用了保留名称。')
+      try {await git('check-ref-format',`refs/${tag?'tags':'heads'}/${name}`)}
+      catch {throw Error('分支或标签名称无效，请检查是否包含空格、连续点号、特殊符号，或以点号、斜杠、.lock 结尾。')}
     }
     const validateCommit = async id => {
       check(isHash(id) && (await git('cat-file','-t',id)).trim()==='commit','Invalid commit')
