@@ -16,6 +16,79 @@ async function setup(){
   return {base,root,git,status,call}
 }
 
+for(const scenario of ['publish amended screenshots','abort on conflict','push rejected'])test(`integrate diverged branch: ${scenario}`,async()=>{
+  const conflict=scenario==='abort on conflict'
+  const {base,root,git,status,call}=await setup()
+  const bare=await mkdtemp(join(base,'branchlight-sync-'))
+  try{
+    git('init','--bare','-b','main',bare)
+    git('remote','add','mirror-test',bare)
+    const target={remote:'mirror-test'}
+    const published=()=>git('--git-dir',bare,'rev-parse','main')
+    await writeFile(join(root,'file.txt'),'published\n')
+    git('commit','-am','docs')
+    git('push','-u',target.remote,'main')
+    const tip=published()
+    if(conflict)await writeFile(join(root,'file.txt'),'incompatible\n')
+    else await writeFile(join(root,'image.png'),Buffer.from([0,1,2,3]))
+    git('add','-A');git('commit','--amend','--no-edit')
+    const original=git('rev-parse','HEAD'),tree=git('rev-parse','HEAD^{tree}')
+    const {snapshot}=await status()
+    const preview=await operate(root,{...target,action:'checkDivergence',snapshot})
+    assert.deepEqual(preview,{hash:tip,ahead:1,behind:1})
+    assert.equal((await status()).snapshot,snapshot)
+    assert.equal(published(),tip)
+    const confirm=()=>operate(root,{action:'rebasePush',...target,snapshot,hash:preview.hash})
+    if(conflict){
+      await assert.rejects(confirm(),/已自动中止/)
+      assert.equal(published(),tip);assert.equal(git('rev-parse','HEAD'),original)
+      assert.equal(git('branch','--show-current'),'main');assert.equal(git('status','--porcelain'),'')
+    }else if(scenario==='push rejected'){
+      git('--git-dir',bare,'config','receive.hideRefs','refs/heads/main')
+      await assert.rejects(confirm(),/本地变基已完成/)
+      assert.equal(published(),tip);assert.equal(git('rev-parse','HEAD^'),tip)
+      assert.equal(git('rev-parse','HEAD^{tree}'),tree)
+    }else{
+      await confirm()
+      assert.equal(git('rev-parse','HEAD^'),tip)
+      assert.equal(git('rev-parse','HEAD^{tree}'),tree)
+      assert.equal(published(),git('rev-parse','HEAD'))
+      await assert.rejects(confirm(),/刷新/)
+      await assert.rejects(call('checkDivergence',target),/已同步/)
+    }
+  }finally{
+    if(dirname(root)===base&&basename(root).startsWith('branchlight-remotes-'))await rm(root,{recursive:true,force:true,maxRetries:3})
+    if(dirname(bare)===base&&basename(bare).startsWith('branchlight-sync-'))await rm(bare,{recursive:true,force:true,maxRetries:3})
+  }
+})
+
+test('integration fetches new objects but refuses changed tips, dirty files and mixed endpoints',async()=>{
+  const {base,root,git,status,call}=await setup()
+  const bare=await mkdtemp(join(base,'branchlight-sync-'))
+  try{
+    git('init','--bare','-b','main',bare);git('remote','add','origin',bare);git('push','origin','main')
+    const advance=()=>{
+      const remoteGit=(...args)=>git('--git-dir',bare,'-c','user.name=Test','-c','user.email=t@example.invalid',...args)
+      const id=remoteGit('commit-tree','main^{tree}','-p','main','-m','remote')
+      remoteGit('update-ref','refs/heads/main',id);return id
+    }
+    const remote='origin',tip=advance()
+    git('commit','--allow-empty','-m','local')
+    const original=git('rev-parse','HEAD'),{snapshot}=await status()
+    assert.equal((await call('checkDivergence',{remote})).hash,tip)
+    const newer=advance()
+    await assert.rejects(operate(root,{action:'rebasePush',snapshot,remote,hash:tip}),/远程分支已变化/)
+    assert.equal(git('rev-parse','HEAD'),original);assert.equal(git('--git-dir',bare,'rev-parse','main'),newer)
+    git('remote','set-url','--push','origin',root)
+    await assert.rejects(call('checkDivergence',{remote}),/单地址/)
+    await writeFile(join(root,'untracked.txt'),'keep')
+    await assert.rejects(call('checkDivergence',{remote}),/未跟踪文件/)
+  }finally{
+    if(dirname(root)===base&&basename(root).startsWith('branchlight-remotes-'))await rm(root,{recursive:true,force:true,maxRetries:3})
+    if(dirname(bare)===base&&basename(bare).startsWith('branchlight-sync-'))await rm(bare,{recursive:true,force:true,maxRetries:3})
+  }
+})
+
 test('multiple remotes can be added, edited, listed and removed with snapshot protection',async()=>{
   const {base,root,call}=await setup()
   try{

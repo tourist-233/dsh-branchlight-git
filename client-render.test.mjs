@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
 // A small synchronous hook runner catches render-time errors without a browser.
-function harness(){
+function harness({rejectPush=false}={}){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
   const calls=[]
   const storage=new Map()
@@ -76,7 +76,9 @@ function harness(){
         remotes=[...remotes.filter(item=>item.name!==payload.request.name),{name:payload.request.name,address:payload.request.value,pushAddress:'',pushOnly:payload.request.mode==='pushOnly',multiple:false,provider:payload.request.name==='gitee'?'gitee':'custom'}]
         return {ok:true,value:true}
       }
-      if(['push','pushTag','commitPush'].includes(action))return {ok:true,value:true}
+      if(action==='checkDivergence')return {ok:true,value:{ahead:2,behind:3,hash:'d'.repeat(40)}}
+      if(action==='push'&&rejectPush)return {ok:false,error:{message:'rejected (non-fast-forward)'}}
+      if(['push','pushTag','commitPush','rebasePush'].includes(action))return {ok:true,value:true}
       throw Error('Unexpected action '+action)
     }}},
     layout:{selectPanel(){}},
@@ -174,6 +176,48 @@ test('multi-provider account profiles, remote management, bound account push and
   await button(h.tree,'confirm · pushTag').props.onClick();await tick()
   const tagged=h.calls.filter(call=>call.action==='pushTag').at(-1)
   assert.deepEqual({value:tagged.value,remote:tagged.remote,username:tagged.username},{value:'v1',remote:'gitee',username:'alice'})
+})
+
+test('non-fast-forward retry selects the rejected target instead of origin',async()=>{
+  const h=harness({rejectPush:true})
+  Object.assign(h.status,{staged:[],modified:[],untracked:[]})
+  h.render();await tick()
+  await button(h.tree,'push').props.onClick()
+  button(h.tree,'gitee · gitee').props.onClick()
+  await button(h.tree,'confirm · push').props.onClick()
+  assert.match(textOf(h.tree),/gitee\/main · rejectedHint/)
+  await button(h.tree,'push').props.onClick()
+  assert(button(h.tree,'✓ gitee · gitee'))
+  const checking=button(h.tree,'checkDivergence').props.onClick()
+  assert(button(h.tree,'checkingDivergence').props.disabled)
+  await checking
+  assert.match(textOf(h.tree),/main → gitee\/main/)
+})
+
+test('divergence preview requires a second confirmation and keeps the selected remote and account',async()=>{
+  const h=harness();h.render();await tick()
+  await button(h.tree,'push').props.onClick()
+  assert.equal(button(h.tree,'checkDivergence').props.disabled,true)
+  button(h.tree,'cancel').props.onClick()
+  Object.assign(h.status,{staged:[],modified:[],untracked:[]})
+  await button(h.tree,'status').props.onClick()
+  for(const cancel of [true,false]){
+    await button(h.tree,'push').props.onClick()
+    button(h.tree,'gitee · gitee').props.onClick()
+    const check=button(h.tree,'checkDivergence')
+    assert.equal(check.props.disabled,false)
+    await check.props.onClick()
+    assert.match(textOf(h.tree),/localOnly · 2/)
+    assert.match(textOf(h.tree),/remoteOnlyCommits · 3/)
+    assert.match(textOf(h.tree),/gitee\/main/)
+    assert(!h.calls.some(item=>['push','rebasePush'].includes(item.action)))
+    if(cancel)button(h.tree,'cancel').props.onClick()
+    else await button(h.tree,'confirm · rebasePush').props.onClick()
+  }
+  const requests=h.calls.filter(item=>['checkDivergence','rebasePush'].includes(item.action))
+  assert.deepEqual(requests.map(item=>item.action),['checkDivergence','checkDivergence','rebasePush'])
+  assert(requests.every(item=>item.remote==='gitee'&&item.username==='alice'&&item.snapshot==='test'))
+  assert.equal(requests.at(-1).hash,'d'.repeat(40))
 })
 
 test('creating a branch shows a readable completion notice without raw command output',async()=>{

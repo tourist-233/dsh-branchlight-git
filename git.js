@@ -1,13 +1,13 @@
 import {execFile,spawn} from 'node:child_process'
 import {promisify} from 'node:util'
-import {lstat, realpath, open, unlink} from 'node:fs/promises'
+import {lstat, realpath, open, unlink, readFile} from 'node:fs/promises'
 import {resolve, relative, sep, posix} from 'node:path'
 import {createHash} from 'node:crypto'
 
 const exec = promisify(execFile)
 const locks = new Set()
 const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo','remoteList'])
-const guarded = new Set(['remoteSave','remoteRemove','pushTag','amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
+const guarded = new Set(['checkDivergence','rebasePush','remoteSave','remoteRemove','pushTag','amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)
 const check = (ok, message) => { if (!ok) throw Error(message) }
 const isHash = x => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
@@ -150,7 +150,7 @@ export async function operate(cwd, request, signal) {
     } catch(e) {
       if(args[0]==='config'&&args.includes('--get-all')&&e.code===1)return ''
       if (args[0]==='diff' && args.includes('--no-index') && e.code === 1 && e.stdout) return e.stdout
-      if (args[0]==='merge-base' && e.code===1) throw Error('分支尚未合入当前分支，不能删除。')
+      if (args[0]==='merge-base' && e.code===1) throw Error(args.includes('--is-ancestor')?'分支尚未合入当前分支，不能删除。':'找不到共同祖先，请检查分支或浅克隆历史。')
       const detail=e.stderr || e.stdout || (e.code!==undefined?`Git 命令执行失败（退出码 ${e.code}）`:'Git failed')
       throw Error(detail.replace(/(https?:\/\/)[^/\s]+@/gi,'$1***@').slice(0,2000))
     }
@@ -258,6 +258,71 @@ export async function operate(cwd, request, signal) {
     }
     const validateCommit = async id => {
       check(isHash(id) && (await git('cat-file','-t',id)).trim()==='commit','Invalid commit')
+    }
+    async function integrateBranch(){
+      const {branch,head,remotes}=state
+      check(isHash(head)&&branch&&branch!=='(detached)','请先切换到已有提交的本地分支。')
+      check(validRemoteName(remote)&&remotes.includes(remote),'请选择有效的远程仓库。')
+      const ref='refs/heads/'+branch
+      const gitDir=(await git('rev-parse','--absolute-git-dir')).trimEnd()
+      async function ready(s){
+        check(s.branch===branch&&isHash(s.head),stale)
+        check(!s.merging&&!s.conflict.length&&!s.modified.length&&!s.staged.length&&!s.untracked.length,'请先提交或储藏所有改动（包括未跟踪文件），再整合并推送。')
+        const markers=['rebase-merge','rebase-apply','sequencer','CHERRY_PICK_HEAD','REVERT_HEAD','BISECT_START']
+        const pending=await Promise.all(markers.map(file=>info(resolve(gitDir,file))))
+        check(!pending.some(Boolean),'请先完成或中止当前 Git 操作。')
+      }
+      async function endpoint(){
+        const [fetch,push,mirror]=await Promise.all([
+          git('remote','get-url','--all','--',remote),git('remote','get-url','--push','--all','--',remote),
+          git('config','--bool','--get-all',`remote.${remote}.mirror`)
+        ])
+        check(lines(fetch).length===1&&fetch===push&&!lines(mirror).includes('true'),'整合仅支持获取和推送地址相同的单地址非镜像远程。')
+        return fetch
+      }
+      async function remoteHead(){
+        const rows=lines(await git('ls-remote','--refs','--',remote,ref))
+        const [id,name]=(rows[0]||'').split('\t')
+        check(rows.length===1&&name===ref&&isHash(id),'所选远程没有对应的同名分支，请核对目标或使用普通推送。')
+        return id
+      }
+      await ready(state)
+      const url=await endpoint()
+      const tip=await remoteHead()
+      const moved='远程分支已变化，请重新检查分叉后再确认。'
+      if(action==='checkDivergence'){
+        // Fetch only the objects. No tracking ref updates or FETCH_HEAD changes during preview.
+        await git('fetch','--no-tags','--no-prune','--no-recurse-submodules','--no-write-fetch-head','--refmap=','--',remote,ref)
+      }else check(isHash(hash)&&hash===tip,moved)
+      await validateCommit(tip)
+      await git('merge-base',head,tip)
+      const [ahead,behind]=(await git('rev-list','--left-right','--count',head+'...'+tip)).trim().split(/\s+/).map(Number)
+      check(ahead>0&&behind>0,behind?'本地分支只落后于远程，请使用快进拉取。':ahead?'本地分支只领先于远程，请使用普通推送。':'分支已同步，无需整合。')
+      check(!(await git('rev-list','--merges','-1',tip+'..'+head)).trim(),'本地独有历史包含合并提交，请手动整合以保留分支结构。')
+      const before=await capture()
+      check(before.snapshot===snapshot,stale)
+      await ready(before)
+      if(action==='checkDivergence')return {ahead,behind,hash:tip}
+      try{
+        await git('rebase','--merge','--no-autostash','--no-update-refs','--no-fork-point','--no-autosquash','--no-rebase-merges',tip)
+      }catch(error){
+        // Never abort a rebase belonging to another checkout or an unrelated operation.
+        const marker=async file=>readFile(resolve(gitDir,'rebase-merge',file),'utf8').then(text=>text.trim(),()=>'')
+        const [original,onto,source]=await Promise.all(['orig-head','onto','head-name'].map(marker))
+        if(original===head&&onto===tip&&source===ref&&!signal?.aborted){
+          const aborted=await git('rebase','--abort').then(()=>true,()=>false)
+          if(aborted)throw Error('变基遇到冲突或失败，已自动中止并恢复原分支，未推送。\n'+error.message)
+        }
+        throw Error('变基未完成，未推送。请检查 git status；如仍在变基，可用 git rebase --abort 中止。\n'+error.message)
+      }
+      try{
+        const after=await capture()
+        await ready(after)
+        check((await git('merge-base',tip,after.head)).trim()===tip,stale)
+        check(await endpoint()===url&&await remoteHead()===tip,moved)
+        await git('push','--no-force','--no-follow-tags','--recurse-submodules=no','--',remote,after.head+':'+ref)
+        return true
+      }catch(error){throw Error('本地变基已完成，但推送未成功确认。请刷新并核对远程后再试。\n'+error.message)}
     }
     async function commitFiles(id) {
       const fields = (await git('diff-tree','--root','--diff-merges=first-parent','--no-commit-id','--no-renames','--name-status','-r','-z',id,'--')).split('\0')
@@ -504,6 +569,7 @@ export async function operate(cwd, request, signal) {
       case 'worktreePatch': return git('diff',...patch,'--')
       case 'fetch': return git('fetch')
       case 'pull': return git('pull','--ff-only','--no-rebase')
+      case 'checkDivergence': case 'rebasePush': return integrateBranch()
       case 'push': {
         const s = state || await capture()
         check(s.branch !== '(detached)' && s.head!=='(initial)','No current branch commit')

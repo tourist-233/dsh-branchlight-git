@@ -1,5 +1,5 @@
 {
-  "name":"dsh-branchlight-git", "version":"4.0.2", "private":true, "type":"module",
+  "name":"dsh-branchlight-git", "version":"4.1.0", "private":true, "type":"module",
   "description":"Branchlight Git — a visual Git workbench for DeepSeek Harness.",
   "license":"GPL-3.0-only",
   "keywords":["dsh-plugin","deepseek-harness","git","workbench"],

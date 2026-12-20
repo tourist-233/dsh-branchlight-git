@@ -13,7 +13,7 @@ const reads = ['repositories','status','diff','branches','history','fileHistory'
 const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager','accountStore']
 const sessionAccount = ['identity','identitySave']
 const globalAccount = ['githubAccounts','githubLogin','githubLogout','credentialManager','accountStore','globalIdentity','globalIdentitySave']
-const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','stash','pop','tag','pushTag','merge',
+const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','checkDivergence','rebasePush','stash','pop','tag','pushTag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
 const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host']

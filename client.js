@@ -3,6 +3,14 @@ window.__ModuleLoader__.load({
   factory(require) {
     const R = require('react'), h = R.createElement
     const labels = {
+      checkDivergence:['检查分叉','Check divergence'],rebasePush:['整合并推送','Rebase and push'],
+      checkingDivergence:['正在检查分叉…','Checking divergence…'],
+      checkHint:['推送被拒？先获取所选远程的同名分支，检查双方各自新增的提交。检查不会变基或推送。','Push rejected? Fetch and compare the selected remote’s same-name branch. This check does not rebase or push.'],
+      checkDirty:['请先提交或储藏所有改动（包括未跟踪文件），并完成合并。','Commit or stash all changes, including untracked files, and finish merging first.'],
+      checkEndpoint:['请先核对远程配置。整合需要单一、可显示且相同的获取和推送地址。','Integration requires one visible, matching fetch and push URL. Check the remote settings.'],
+      localOnly:['仅本地提交','Local-only commits'],remoteOnlyCommits:['仅远程提交','Remote-only commits'],
+      rebaseWarning:['将本地独有提交移到远程最新提交之后，再正常推送。变基会改变提交哈希；遇到冲突会尝试自动中止，不会强推。','Reapply local-only commits on the remote tip, then push normally. Rebasing changes commit IDs. Conflicts trigger an abort attempt. No force push.'],
+      rejectedHint:['若双方都有新提交，打开「推送 → 检查分叉」，核对目标后再整合。','If both sides have new commits, use Push → Check divergence and review the target.'],
       remoteAddress:['远程仓库地址','Remote repository URL'],remoteSave:['保存仓库地址','Save remote URL'],pushTarget:['推送目标','Push destination'],
       remoteBoth:['此地址用于获取和推送，影响使用该远程的所有分支。保存不会自动推送。','Used for fetch and push on all branches sharing this remote. Saving does not push.'],
       remoteOnly:['已设置独立推送地址。这里只修改推送地址，不改变获取地址。','This remote has a separate push URL. Only that URL will change.'],
@@ -514,8 +522,10 @@ window.__ModuleLoader__.load({
         return target
       }
       async function pushReview(){
-        const target=await pushRemote()
-        if(target)set({ask:{action:'push',remote:target.remote},typed:'',notice:'',error:''})
+        const retry=s.rejectedPush
+        const chosen=retry&&retry.root===data.root&&retry.branch===data.branch?retry.remote:undefined
+        const target=await pushRemote(chosen)
+        if(target)set({ask:{action:'push',remote:target.remote},rejectedPush:null,typed:'',notice:'',error:''})
       }
       async function commitPushReview(){
         const target=await pushRemote()
@@ -538,13 +548,13 @@ window.__ModuleLoader__.load({
           if(s.tab!=='history'){const page=await call({action:'history',mode:'graph',limit:150});set({rows:page.rows,more:page.more,tab:'history'})}
           return set({commit:{hash:value,text,files},name:'',detail:null,fileHistory:null})
         }
-        set({ask:null})
+        if(action!=='checkDivergence')set({ask:null})
         let result
         let targetRemote=request.remote
         if(!targetRemote&&data&&action==='fetch'&&data.remotes.length===1)targetRemote=data.remotes[0]
         if(!targetRemote&&data&&action==='pull'&&data.upstream)targetRemote=[...data.remotes].sort((a,b)=>b.length-a.length).find(name=>data.upstream.startsWith(name+'/'))
         let accountUsername
-        if(['push','commitPush','pushTag','fetch','pull'].includes(action)&&targetRemote&&data?.root){
+        if(['push','commitPush','pushTag','fetch','pull','checkDivergence','rebasePush'].includes(action)&&targetRemote&&data?.root){
           const accounts=reloadLocalAccounts(data.root)
           accountUsername=accountForRemote(targetRemote,accounts)?.username
         }
@@ -554,7 +564,14 @@ window.__ModuleLoader__.load({
             try{await refresh('status')}catch{set({...closed,data:null})}
           }
           if(action==='commitPush'&&e.message.includes('本地提交已成功'))set({msg:'',amending:false})
+          if(['push','commitPush'].includes(action)&&targetRemote&&/non-fast-forward|fetch first/i.test(e.message)){
+            set({rejectedPush:{root:data.root,branch:data.branch,remote:targetRemote}})
+            throw Error(targetRemote+'/'+data.branch+' · '+t('rejectedHint')+'\n'+e.message)
+          }
           throw e
+        }
+        if(action==='checkDivergence'){
+          return set({ask:{action:'rebasePush',remote:targetRemote,hash:result.hash},divergence:result,typed:''})
         }
         set({notice:t(action==='stageHunk'&&request.staged?'unstageHunk':action)+' · '+t('done')})
         if(action==='remoteSave'){
@@ -821,8 +838,11 @@ window.__ModuleLoader__.load({
         const direction=a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:a==='pushTag'?value+' → '+s.ask.remote:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
         const label=a==='merge'&&mode!=='ff-only'?mode:a==='create'&&(mode==='stay'||hash)?'stay':a==='stash'&&includeUntracked?'saveStash':a
         const chooseRemote=()=>s.remoteList.length>1&&h('div',{className:'row'},...s.remoteList.map(item=>btn((s.ask.remote===item.name?'✓ ':'')+item.name+' · '+t(item.provider||'custom'),()=>choosePushRemote(item.name),false,s.ask.remote===item.name?'active':'')))
+        const selected=s.remoteList.find(item=>item.name===s.ask.remote)
+        const unsafeTarget=!selected?.address||selected.multiple||(selected.pushOnly&&selected.pushAddress!==selected.address)
+        const checkBlocked=changed||data?.merging||unsafeTarget
         return h('section',null,h('strong',null,t('review')+' · '+t(label)),
-          !['githubLogin','draft','githubLogout','remoteSave','push','pushTag','undoCommit','commitPush','revertCommit'].includes(a)&&h('div',{className:'mono box'},direction),
+          !['githubLogin','draft','githubLogout','remoteSave','push','pushTag','undoCommit','commitPush','revertCommit','rebasePush'].includes(a)&&h('div',{className:'mono box'},direction),
           a==='revertCommit'&&h('div',null,h('strong',null,t('revertCommitTitle')),h('div',{className:'mono box'},value),h('p',null,t('revertCommitWarning'))),
           a==='commitPush'&&h('div',null,h('strong',null,t('message')),h('div',{className:'mono box'},value),
             chooseRemote(),
@@ -831,7 +851,15 @@ window.__ModuleLoader__.load({
           a==='undoCommit'&&h('div',null,h('strong',null,t('undoTarget')),h('div',{className:'mono box'},data.branch+' · '+data.head.slice(0,12)+' → '+data.parent.slice(0,12)+'\n'+data.lastMessage),
             h('p',null,t('undoWarning')),data.staged.length>0&&h('p',{className:'bad'},t('undoDirty')),h('p',{className:'sub'},t('undoRemote'))),
           a==='remoteSave'&&h('div',null,h('strong',null,name),h('div',{className:'mono box'},(s.remote.address||(s.remote.exists?t('remoteHidden'):t('noRemote')))+'\n→ '+value),h('p',null,t(s.remote.pushOnly?'remoteOnly':'remoteBoth'))),
-          a==='push'&&h('div',null,chooseRemote(),h('strong',null,t('pushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+(s.remote.address||t('remoteHidden')))),
+          a==='push'&&h('div',null,chooseRemote(),h('strong',null,t('pushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.ask.remote+'/'+data.branch+'\n'+(s.remote.address||t('remoteHidden')))),
+          a==='push'&&h('div',{className:'row'},btn(t(busy?'checkingDivergence':'checkDivergence'),()=>load(s.tab,{action:'checkDivergence',remote:s.ask.remote}),checkBlocked),
+            h('small',{className:'grow'},t(unsafeTarget?'checkEndpoint':checkBlocked?'checkDirty':'checkHint'))),
+          a==='rebasePush'&&h('div',null,
+            h('strong',null,t('pushTarget')+' · '+s.ask.remote),
+            h('div',{className:'mono box'},data.branch+' → '+s.ask.remote+'/'+data.branch+'\n'+s.remote.address),
+            h('p',null,t('localOnly')+' · '+s.divergence.ahead+' · ',h('code',null,data.head.slice(0,12))),
+            h('p',null,t('remoteOnlyCommits')+' · '+s.divergence.behind+' · ',h('code',null,hash.slice(0,12))),
+            h('p',{className:'bad'},t('rebaseWarning'))),
           a==='pushTag'&&h('div',null,chooseRemote(),h('strong',null,t('tagRemote')+' · '+s.ask.remote),h('div',{className:'mono box'},'refs/tags/'+value+' → refs/tags/'+value+'\n'+(s.remote?.address||t('remoteHidden'))),h('p',{className:'sub'},t('pushTagHelp'))),
           a==='clear'&&h('div',null,t('stashBox')+' · '+data.stashes.length),
           a==='revertAll'&&h('div',{className:'mono'},data.modified.map(f=>f.path).join('\n')),

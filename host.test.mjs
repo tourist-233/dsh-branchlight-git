@@ -50,7 +50,8 @@ test('Owner RPC, repository scope, agent boundary, staged AI draft and stale act
     const exec={signal,agent:session}
     assert.equal(JSON.parse(await tool.execute({action:'status'},exec)).head,head)
     assert.equal(JSON.parse(await tool.execute({action:'fileHistory',path:'one.txt'},exec))[0].hash,head)
-    for(const action of ['stage','clone','draft','githubLogin','identitySave','edit','remoteSave','remoteInfo'])await assert.rejects(tool.execute({action},exec))
+    for(const action of ['stage','clone','draft','githubLogin','identitySave','edit','remoteSave','remoteInfo','checkDivergence','rebasePush'])await assert.rejects(tool.execute({action},exec))
+    for(const action of ['checkDivergence','rebasePush'])await assert.rejects(rpc(action,{remote:'origin'}),/Refresh before writing/)
     const git=(...args)=>execFileSync('git',args,{cwd,timeout:10000,encoding:'utf8'}).trim()
     const info=()=>rpc('remoteInfo')
     assert.equal((await info()).exists,false)
