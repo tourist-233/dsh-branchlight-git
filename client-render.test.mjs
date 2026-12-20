@@ -8,6 +8,8 @@ function harness(){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
   const calls=[]
   const storage=new Map()
+  storage.set('branchlight-git:accounts:v1',JSON.stringify([{id:'gitee:gitee.com:alice',provider:'gitee',username:'alice',email:'alice@example.invalid',host:'gitee.com'}]))
+  storage.set('branchlight-git:remote-accounts:C:/sample',JSON.stringify({gitee:'gitee:gitee.com:alice'}))
   const equal=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((value,i)=>Object.is(value,b[i]))
   const hook=init=>{if(cursor>=hooks.length)hooks.push(init);return hooks[cursor++]}
   const effect=(fn,deps)=>{const h=hook({});if(!h.deps||!equal(h.deps,deps)){h.deps=deps;pendingEffect.push({h,fn})}}
@@ -18,7 +20,7 @@ function harness(){
       if(children.length===1)p.children=children[0]
       else if(children.length)p.children=children
       if(p.ref){const node={scrollTop:0,scrollIntoView(){},contains(){return false}};if(typeof p.ref==='function')p.ref(node);else p.ref.current=node}
-      if(typeof type==='function')return type(p)
+  if(typeof type==='function')return type(p)
       return {type,props:p}
     },
     useRef(init){return hook({current:init})},
@@ -28,11 +30,11 @@ function harness(){
     useEffect(fn,deps){effect(fn,deps)},useLayoutEffect(fn,deps){effect(fn,deps)},
   }
   let plugin
-  const adapters={locale:{},connection:{},layout:{}}
+  let renderTarget
   function schedule(){if(rendering)return;rendering=true;render();rendering=false}
   function render(){
     cursor=0;pendingEffect=[]
-    tree=plugin.Panel({ctx,sessionId:'local-session',GitIcon:()=>null})
+    tree=renderTarget()
     const effects=pendingEffect;pendingEffect=[]
     for(const {h,fn} of effects){if(h.cleanup)h.cleanup();const cleanup=fn();if(typeof cleanup==='function')h.cleanup=cleanup}
   }
@@ -51,18 +53,21 @@ function harness(){
       const action=payload.request.action
       calls.push({...payload.request})
       if(action==='repositories')return {ok:true,value:{workspace:'C:/sample',repos:['.']}}
-      if(action==='status')return {ok:true,value:status}
+      if(action==='status')return {ok:true,value:{...status,empty:payload.request.repo==='.'?status.empty:false}}
       if(action==='stage'&&payload.request.path==='src')return {ok:true,value:'staged directory'}
       if(action==='diff')return {ok:true,value:patch}
       if(action==='fileHistory')return {ok:true,value:fileHistory}
       if(action==='commitInfo')return {ok:true,value:'commit ccccccc\nAuthor: Tester\n\nUpdate app file'}
       if(action==='commitFiles')return {ok:true,value:[{code:'M',path:'src/app.js'}]}
-      if(action==='identity')return {ok:true,value:{name:'Tester',email:'tester@example.invalid'}}
+      if(action==='identity')return {ok:true,value:{name:'Tester',email:'tester@example.invalid',localName:'Tester',localEmail:'tester@example.invalid'}}
+      if(action==='globalIdentity')return {ok:true,value:{name:'Global Tester',email:'global@example.invalid'}}
+      if(action==='globalIdentitySave')return {ok:true,value:{name:payload.request.name,email:payload.request.email}}
       if(action==='githubAccounts')return {ok:true,value:{available:true,accounts:['alice']}}
       if(action==='remoteInfo')return {ok:true,value:{remote:'origin',ref:'refs/heads/main',exists:true,address:remotes[0].address,pushOnly:false,multiple:false}}
       if(action==='remoteList')return {ok:true,value:remotes}
       if(action==='branches')return {ok:true,value:['refs/heads/main','refs/tags/v1']}
       if(action==='accountStore')return {ok:true,value:{ok:true}}
+      if(action==='identitySave')return {ok:true,value:{name:payload.request.name,email:payload.request.email,localName:payload.request.name,localEmail:payload.request.email}}
       if(action==='create'){
         if(payload.request.mode!=='stay')status.branch=payload.request.value
         return {ok:true,value:''}
@@ -77,10 +82,22 @@ function harness(){
     layout:{selectPanel(){}},
   }
   let loaded
+  let useSessions
   const localStorage={getItem:key=>storage.has(key)?storage.get(key):null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)}
   vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(definition){loaded=definition}}},queueMicrotask,AbortController,setTimeout,clearTimeout,setInterval,clearInterval,localStorage}, {filename:'client.js'})
   plugin=loaded.factory(()=>React)
-  return {render,get tree(){return tree},React,status,fileHistory,calls}
+  renderTarget=()=>plugin.Panel({ctx,sessionId:'local-session',GitIcon:()=>null})
+  const registrations=[]
+  plugin.apply({
+    effect(fn){return fn()},
+    locale:{register(){return ()=>{}},bind:()=>key=>key},
+    connection:ctx.connection,
+    slots:{inject(slot,register){register()},register(options,component){registrations.push({options,component});return ()=>{}}},
+  })
+  const main=registrations.find(entry=>entry.options.name==='main')
+  const conversation=registrations.find(entry=>entry.options.name==='conversation.view')
+  return {render,get tree(){return tree},React,status,fileHistory,calls,registrations,GeneralSettings:main.component,Conversation:conversation.component,
+    renderMain(){renderTarget=()=>main.component({});render()},renderConversation(sessionId='local-session'){renderTarget=()=>conversation.component({sessionId});render()}}
 }
 
 function walk(node,visit){
@@ -127,29 +144,16 @@ test('workbench renders status, side-by-side diff and file history without a hoo
 
 test('multi-provider account profiles, remote management, bound account push and tag push',async()=>{
   const h=harness();h.render();await tick()
-  await button(h.tree,'identity').props.onClick();await tick()
-  assert(textOf(h.tree).includes('accounts')&&textOf(h.tree).includes('remoteManage'),'account and remote management panels render')
-  assert(button(h.tree,'addGithub')&&button(h.tree,'addPlatform'),'both account methods are visible by default at the bottom of the account section')
-  assert(!button(h.tree,'＋'),'the plus button is removed from account management')
-  assert(!field(h.tree,'profileUsername'),'multi-platform form stays hidden until selected')
+  await button(h.tree,'remoteManage').props.onClick();await tick()
+  assert(textOf(h.tree).includes('remoteManage'),'session page retains current repository remote management')
+  assert(!textOf(h.tree).includes('signatureName'),'session remote page has no Git signature fields')
+  const profileChoice=button(h.tree,'useProfile')
+  assert.equal(profileChoice,undefined,'session page does not contain global credential configuration')
   assert(!inputByLabel(h.tree,'remoteAddress'),'remote editor is closed until a remote is edited')
   const editRemoteButton=button(h.tree,'editRemote')
   assert(editRemoteButton,'remote edit action is available')
   await editRemoteButton.props.onClick();await tick()
   assert.equal(inputByLabel(h.tree,'remoteAddress').props.value,'https://github.com/alice/project.git','clicking edit opens the remote editor with its address')
-  await button(h.tree,'addPlatform').props.onClick();await tick()
-  selectByLabel(h.tree,'profileProvider').props.onChange({target:{value:'gitee'}})
-  assert.equal(field(h.tree,'profileHost').props.value,'gitee.com')
-  field(h.tree,'profileUsername').props.onChange({target:{value:'alice'}})
-  field(h.tree,'profileEmail').props.onChange({target:{value:'alice@example.invalid'}})
-  field(h.tree,'profileToken').props.onChange({target:{value:'secret-token'}})
-  await button(h.tree,'addProfile').props.onClick();await tick()
-  assert(textOf(h.tree).includes('alice@example.invalid'),'profile is added to the list')
-  const stored=h.calls.find(call=>call.action==='accountStore')
-  assert.equal(stored.provider,'gitee');assert.equal(stored.host,'gitee.com');assert.equal(stored.value,'secret-token')
-  assert(!JSON.stringify(h.tree).includes('secret-token'),'token is not kept in component state')
-  selectByLabel(h.tree,'bindAccount · gitee').props.onChange({target:{value:'gitee:gitee.com:alice'}})
-  assert.equal(selectByLabel(h.tree,'bindAccount · gitee').props.value,'gitee:gitee.com:alice','account binding is persisted')
   field(h.tree,'remoteName').props.onChange({target:{value:'upstream'}})
   field(h.tree,'newRemoteUrl').props.onChange({target:{value:'https://gitee.com/alice/upstream.git'}})
   await button(h.tree,'addRemote').props.onClick();await tick()
@@ -182,4 +186,54 @@ test('creating a branch shows a readable completion notice without raw command o
   const notice=textOf(h.tree)
   assert(notice.includes('create · done'),'completion notice uses readable action and status labels')
   assert(h.calls.some(call=>call.action==='create'&&call.value==='feature'))
+})
+
+test('sidebar is a general no-session settings page and conversation entry stays session-scoped',async()=>{
+  const h=harness()
+  const main=h.registrations.find(entry=>entry.options.name==='main')
+  const panel=h.registrations.find(entry=>entry.options.name==='sidebar.panellist')
+  const conversation=h.registrations.find(entry=>entry.options.name==='conversation.view')
+  assert.equal(panel.options.label(),'sidebarTitle')
+  assert.equal(conversation.options.label(),'sessionTitle')
+  h.renderMain();await tick()
+  assert(textOf(h.tree).includes('generalSubtitle'),'sidebar shows general settings rather than a repository workspace')
+  assert(textOf(h.tree).includes('defaultAccount'),'sidebar includes global default identity settings')
+  assert(textOf(h.tree).includes('globalSignature'),'sidebar includes default Git signature fields')
+  assert(h.calls.some(call=>call.action==='githubAccounts'),'general settings can inspect machine accounts without an active chat session')
+  assert(!h.calls.some(call=>['repositories','status','remoteList','identity','identitySave'].includes(call.action)),'general settings does not bind to a chat repository')
+  h.renderConversation('chat-a');await tick()
+  assert(textOf(h.tree).includes('sessionTitle'),`conversation tab identifies the current session workbench: ${textOf(h.tree).slice(-250)}`)
+  assert(!button(h.tree,'chat'),'conversation Git tab does not show a return-to-chat button')
+  assert(h.calls.some(call=>call.action==='repositories'),'conversation workbench resolves its session workspace')
+})
+
+test('general settings exposes login methods, adds platform credentials and saves a default without session RPC',async()=>{
+  const h=harness();h.renderMain();await tick()
+  assert(button(h.tree,'addGithub')&&button(h.tree,'addPlatform'),'global page exposes both login modes directly')
+  await button(h.tree,'addPlatform').props.onClick();await tick()
+  selectByLabel(h.tree,'profileProvider').props.onChange({target:{value:'gitee'}})
+  field(h.tree,'profileUsername').props.onChange({target:{value:'alice'}})
+  field(h.tree,'profileEmail').props.onChange({target:{value:'alice@example.invalid'}})
+  field(h.tree,'profileToken').props.onChange({target:{value:'secret-token'}})
+  await button(h.tree,'addProfile').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='accountStore'&&call.host==='gitee.com'&&call.username==='alice'),'global flow stores token for selected platform')
+  await field(h.tree,'signatureName').props.onChange({target:{value:'Default Alice'}})
+  await field(h.tree,'signatureEmail').props.onChange({target:{value:'default@example.invalid'}})
+  await button(h.tree,'saveSignature').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='globalIdentitySave'&&call.name==='Default Alice'&&call.email==='default@example.invalid'),`global signature is persisted through the no-session API: ${JSON.stringify(h.calls)} error=${textOf(h.tree).slice(-300)} inputs=${JSON.stringify([inputByLabel(h.tree,'signatureName')?.props,inputByLabel(h.tree,'signatureEmail')?.props])}`)
+  await button(h.tree,'setDefault').props.onClick();await tick()
+  const stateCalls=h.calls.filter(call=>!['githubAccounts','globalIdentity','globalIdentitySave','accountStore','githubLogin','githubLogout'].includes(call.action))
+  assert.equal(stateCalls.length,0,'global account settings never call session Git APIs')
+  h.renderConversation('fresh-session');await tick()
+  assert(!h.calls.some(call=>call.action==='identitySave'),'opening a new session workbench does not write global defaults into an existing repository identity')
+})
+
+test('general default identity is not auto-applied over an existing repository identity',async()=>{
+  const h=harness();h.renderMain();await tick()
+  const choose=button(h.tree,'setDefault')
+  assert(choose,'global account can be made the default for new repositories')
+  await choose.props.onClick();await tick()
+  assert(h.tree.props['aria-label']==='generalSettings')
+  h.renderConversation('existing-session');await tick()
+  assert(!h.calls.some(call=>call.action==='identitySave'),'opening an existing conversation does not overwrite repository identity with the global default')
 })

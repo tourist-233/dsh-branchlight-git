@@ -11,6 +11,8 @@ export const inject = ['connection', 'webServer', 'sessions', 'workingDirectory'
 const endpoint = 'branchlight-git/operate'
 const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList']
 const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager','accountStore']
+const sessionAccount = ['identity','identitySave']
+const globalAccount = ['githubAccounts','githubLogin','githubLogout','credentialManager','accountStore','globalIdentity','globalIdentitySave']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','stash','pop','tag','pushTag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
@@ -31,12 +33,13 @@ async function editFile(root,path) {
 async function run(ctx, sessionId, request, signal, fromUI) {
   if (!request || typeof request !== 'object' || Array.isArray(request) ||
       Object.keys(request).some(key => !fields.includes(key)) ||
-      !(reads.includes(request.action) || (fromUI && [...writes,...account,'clone','init','draft','edit','remoteInfo'].includes(request.action))) ||
+       !(reads.includes(request.action) || (fromUI && [...writes,...account,...globalAccount,'clone','init','draft','edit','remoteInfo'].includes(request.action))) ||
       [request.staged,request.includeUntracked,request.ignoreWhitespace].some(v=>v!==undefined && typeof v!=='boolean') ||
       [request.offset,request.limit,request.hunk].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
       strings.map(k=>request[k]).some(v => v !== undefined && (typeof v !== 'string' || v.length > 32768 || v.includes('\0')))) {
     throw Error('Invalid or unsupported Git request')
   }
+  if (fromUI && globalAccount.includes(request.action)) return identity(process.cwd(),request,signal)
   const session = typeof sessionId === 'string' && ctx.sessions.get(sessionId)
   if (!session) throw Error('请先打开一个本地会话，再刷新 Git 面板。')
   if (ctx.workingDirectory.host(session)) throw Error('Git 面板不支持远程工作目录。')
@@ -52,10 +55,10 @@ async function run(ctx, sessionId, request, signal, fromUI) {
   if (fromUI && request.workspace!==cwd) throw Error('工作目录已更改，请重新打开工作台。')
   if (action==='clone') return clone(cwd,request.value,request.name,signal)
   if (action==='init' && repo!=='.') throw Error('Initialize the workspace root only')
-  if (['githubAccounts','githubLogin','githubLogout','credentialManager','accountStore'].includes(action)) return identity(cwd,request,signal)
+  if (action==='init') return operate(cwd,request,signal)
   const plain=repo==='.' && ['status','init'].includes(action) && !(await lstat(join(cwd,'.git')).catch(e=>{if(e.code!=='ENOENT')throw e;return null}))
   const root=plain ? await realpath(cwd) : await resolveRepo(cwd,repo)
-  if (account.includes(action)) return identity(root,request,signal)
+  if (sessionAccount.includes(action)) return identity(root,request,signal)
   if (action==='edit') return editFile(root,request.path)
   if (action==='draft') {
     const stagedPatch=await operate(root,{action:'stagedPatch'},signal)

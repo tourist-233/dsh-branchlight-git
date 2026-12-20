@@ -24,7 +24,10 @@ test('identity command boundaries', async t => {
         if (args.includes('--get')) {
           output = config.get(args.at(-1)) || ''
           if (!output) code = 1
-        } else config.set(args[2],args[3])
+        } else {
+          const key=args.at(-2),value=args.at(-1)
+          config.set(key,value)
+        }
       }
       if (args.includes('list')) {
         output = 'warning: not an account\r\nalice\r\ninvalid text\r\nhttps://example.invalid\r\nBob-2\r\nalice'
@@ -62,6 +65,13 @@ test('identity command boundaries', async t => {
   assert.deepEqual(await identity(process.cwd(),{action:'identitySave',name,email}),{name,email,localName:name,localEmail:email})
   const writes=calls.filter(c=>c.args[0]==='config'&&!c.args.includes('--get'))
   assert.deepEqual(writes.map(c=>c.args),[['config','--local','user.name',name],['config','--local','user.email',email]])
+  const globalName='Global Author',globalEmail='global@example.invalid'
+  await assert.rejects(action('globalIdentitySave',{name:'',email:'bad'}))
+  assert.deepEqual(await action('globalIdentitySave',{name:globalName,email:globalEmail}),{name:globalName,email:globalEmail})
+  assert.deepEqual(calls.slice(-4).map(c=>c.args),[
+    ['config','--global','user.name',globalName],['config','--global','user.email',globalEmail],
+    ['config','--global','--get','user.name'],['config','--global','--get','user.email'],
+  ])
   const beforeStore=calls.length
   await assert.rejects(action('accountStore',{provider:'gitee',host:'bad/host',username:'alice',value:'secret-token'}))
   await assert.rejects(action('accountStore',{provider:'gitee',host:'gitee.com',username:'bad name',value:'secret-token'}))

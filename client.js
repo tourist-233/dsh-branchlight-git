@@ -23,6 +23,7 @@ window.__ModuleLoader__.load({
       filtered:['清空筛选后可批量操作','Clear the filter to enable bulk actions'],
       historyRefreshNotice:['检测到新的提交；已保留当前已加载的历史。','New commits found. Loaded history has been preserved.'],
       title:['枝光 Git','Branchlight Git'],chat:['返回聊天','Back to chat'],stashTab:['储藏','Stashes'],preview:['差异预览','Diff preview'],choose:['选择左侧文件查看差异','Choose a file to view its diff'],filter:['筛选文件路径','Filter files by path'],changes:['文件变更','Changes'],
+      generalSettings:['枝光 Git 通用设置','Branchlight Git settings'],sidebarTitle:['枝光 Git','Branchlight Git'],generalSubtitle:['本机账号凭据与默认身份设置；无需打开会话。','Local account credentials and default identity. No session is required.'],accountLoginMethods:['账号登录方式','Account sign-in methods'],defaultAccount:['新仓库默认身份','Default identity for new repositories'],defaultHelp:['选择一个已保存账号后点击「设为默认」，会立即写入本机 Git 全局署名；之后初始化新仓库时会自动使用它。已有仓库不会被覆盖。','Choose a saved account and click Set default to write the local global Git identity. New repositories initialized afterward use it; existing repositories are not overwritten.'],setDefault:['设为默认','Set default'],defaultSet:['已设为新仓库默认身份','Default identity selected'],noDefault:['还没有设置默认账号。先添加一个手动凭据，或填写下方默认 Git 署名。','No default account is set. Add a manual credential or fill in the default Git identity below.'],globalSignature:['默认 Git 署名','Default Git identity'],signatureName:['Git 提交姓名','Git commit name'],signatureEmail:['Git 提交邮箱','Git commit email'],saveSignature:['保存默认署名','Save default identity'],signatureSaved:['默认署名已保存；不会自动覆盖已有仓库。','Default identity saved. Existing repositories will not be changed automatically.'],signatureRequired:['请输入有效的提交姓名和邮箱。','Enter a valid commit name and email.'],sessionTitle:['Git','Git'],
       selectSession:['请先选择一个本地会话','Select a local session first'],
       currentFile:['用记事本打开当前版本','Open working copy in Notepad'],keepFile:['取消暂存，保留文件','Unstage and keep file'],restoreBoth:['从 HEAD 恢复暂存区和工作区。','Restore the index and working copy from HEAD.'],restoreWork:['从暂存区恢复工作区文件。','Restore the working copy from the index.'],
       url:['HTTPS 仓库地址','HTTPS repository URL'],saveStash:['储藏改动','Stash changes'],confirmText:['确认前请核对目标和当前仓库。','Check the target and current repository.'],
@@ -50,7 +51,7 @@ window.__ModuleLoader__.load({
       heads:['本地分支','Local branches'],remotes:['远程分支','Remote branches'],tags:['标签','Tags'],switch:['切换','Switch'],merge:['快进合并','Fast-forward merge'],
       search:['搜索已加载提交 · 作者、说明、哈希','Search loaded commits · author, message, hash'],none:['暂无记录','No results'],
       repositories:['仓库','Repositories'],open:['打开','Open'],relative:['已有仓库相对路径','Existing repository relative path'],clone:['克隆','Clone'],dest:['新目录名，留空使用空工作区','New folder, or blank for empty workspace'],
-      identity:['凭据与署名','Credentials & identity'],identitySave:['保存仓库署名','Save repository identity'],author:['提交者姓名','Author name'],email:['提交邮箱','Email'],
+      identity:['远程仓库管理','Remotes'],identitySave:['保存仓库署名','Save repository identity'],author:['提交者姓名','Author name'],email:['提交邮箱','Email'],
       githubLogin:['浏览器登录 GitHub','Sign in via browser'],githubLogout:['退出本机账号','Sign out locally'],credentialManager:['Windows 凭据管理器','Windows Credential Manager'],
       authHint:['通过 Git Credential Manager 管理本机账号。退出会影响其他仓库，不撤销网站授权。','Git Credential Manager accounts are shared across repositories. Signing out does not revoke website access.'],
       gcm:['未检测到 Git Credential Manager','Git Credential Manager unavailable'],draft:['AI 生成','Draft with AI'],privacy:['将截取暂存差异并发送给当前会话模型。自动脱敏可能遗漏敏感信息。结果仅替换草稿，不会提交。','An excerpt of staged changes will be sent to your session model. Filtering may miss secrets. Only the draft will be replaced.'],
@@ -178,6 +179,8 @@ window.__ModuleLoader__.load({
       try{localStorage.setItem(repoKey(sessionId),JSON.stringify({workspace,repo}))}catch{}
     }
     const accountKey='branchlight-git:accounts:v1'
+    const globalDefaultKey='branchlight-git:default-account:v1'
+    const globalSignatureKey='branchlight-git:signature:v1'
     const providers=['github','gitee','gitlab','gitea','bitbucket','custom']
     const providerHosts={github:'github.com',gitee:'gitee.com',gitlab:'gitlab.com',gitea:'gitea.com',bitbucket:'bitbucket.org',custom:''}
     const activeKey=root=>'branchlight-git:active-account:'+root
@@ -272,11 +275,108 @@ window.__ModuleLoader__.load({
       if(Number.isFinite(visibleLimit))trim(root)
       return root
     }
-    function Panel({ctx,sessionId,GitIcon,embedded=false}) {
+    function GeneralSettings({ctx}){
+      const t=ctx.locale.bind('branchlightGit')
+      const signature=readJSON(globalSignatureKey,{name:'',email:''})
+      const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:''})
+      const task=async fn=>{
+        if(state.busy)return
+        set({busy:true,error:'',notice:''})
+        try{await fn()}catch(error){set({error:error.message||String(error)})}
+        finally{set({busy:false})}
+      }
+      const call=async request=>{
+        const result=await ctx.connection.rpc.call('/api','branchlight-git/operate',{sessionId:null,request})
+        if(!result.ok)throw Error(result.error.message)
+        return result.value
+      }
+      const reload=async()=>{
+        const saved=readJSON(accountKey,[]),profiles=Array.isArray(saved)?saved.filter(profile=>validProfile(profile)):[]
+        const [github,signature]=await Promise.all([call({action:'githubAccounts'}),call({action:'globalIdentity'})])
+        const activeProfile=profiles.some(profile=>profile.id===state.activeProfile)?state.activeProfile:''
+        set({profiles,accounts:github.accounts||[],available:github.available,activeProfile,signatureName:signature.name||'',signatureEmail:signature.email||''})
+      }
+      R.useEffect(()=>{void task(reload)},[])
+      const providerHosts={github:'github.com',gitee:'gitee.com',gitlab:'gitlab.com',gitea:'gitea.com',bitbucket:'bitbucket.org',custom:''}
+      const saveProfile=()=>task(async()=>{
+        const provider=state.provider,username=state.username.trim(),email=state.email.trim(),host=state.host.trim().toLowerCase()
+        if(!providers.includes(provider)||!validProfile({id:'check',provider,username,email,host}))throw Error(t('profileInvalid'))
+        if(state.token)await call({action:'accountStore',provider,host,username,value:state.token})
+        const profile={id:provider+':'+host+':'+username,provider,username,email,host}
+        const profiles=[...state.profiles.filter(item=>item.id!==profile.id),profile]
+        writeJSON(accountKey,profiles)
+        set({profiles,username:'',email:'',token:'',notice:t('profileAdded')})
+      })
+      const chooseDefault=profile=>task(async()=>{
+        const id=profile?.id||profile
+        const selected=state.profiles.find(item=>item.id===id)
+        if(!selected)throw Error(t('profileInvalid'))
+        await call({action:'globalIdentitySave',name:selected.username,email:selected.email})
+        writeJSON(globalDefaultKey,id)
+        set({activeProfile:id,signatureName:selected.username,signatureEmail:selected.email,notice:t('defaultSet')})
+      })
+      const saveSignature=()=>task(async()=>{
+        const name=state.signatureName.trim(),email=state.signatureEmail.trim()
+        if(typeof name!=='string'||!name.trim()||name.length>200||/[\x00-\x1f\x7f<>]/.test(name)||typeof email!=='string'||!email.trim()||email.length>200||/[\x00-\x1f\x7f<>]/.test(email)||!/^\S+@\S+$/.test(email.trim()))throw Error(t('signatureRequired'))
+        await call({action:'globalIdentitySave',name,email})
+        writeJSON(globalSignatureKey,{name,email})
+        writeJSON(globalDefaultKey,'')
+        set({activeProfile:'',notice:t('signatureSaved'),error:''})
+      })
+      const removeProfile=profile=>{
+        const profiles=state.profiles.filter(item=>item.id!==profile.id)
+        writeJSON(accountKey,profiles)
+        const activeProfile=state.activeProfile===profile.id?'':state.activeProfile
+        if(activeProfile!==state.activeProfile)writeJSON(globalDefaultKey,'')
+        set({profiles,activeProfile})
+      }
+      const login=()=>task(async()=>{await call({action:'githubLogin'});await reload()})
+      const logout=account=>task(async()=>{await call({action:'githubLogout',value:account});await reload()})
+      const btn=(text,onClick,disabled=false,cls='')=>h('button',{type:'button',disabled:state.busy||disabled,onClick,className:cls},text)
+      const field=(key,label)=>h('input',{value:state[key],placeholder:t(label),'aria-label':t(label),disabled:state.busy,onChange:event=>set({[key]:event.target.value,error:'',notice:''})})
+      const defaults=state.profiles.map(profile=>h('div',{key:profile.id,className:'accountCard'},
+        h('div',{className:'row'},
+          h('strong',null,profile.username),
+          h('span',{className:'accent'},t(profile.provider)),
+          h('small',null,profile.host),
+          profile.id===state.activeProfile&&h('span',{className:'ok'},'✓')),
+        h('div',{className:'sub'},profile.email),
+        h('div',{className:'row'},btn(profile.id===state.activeProfile?t('defaultSet'):t('setDefault'),()=>chooseDefault(profile),false,profile.id===state.activeProfile?'active':''),btn(t('removeProfile'),()=>removeProfile(profile),false,'bad')),
+      ))
+      return h('div',{className:'acgit',role:'region','aria-label':t('generalSettings')},h('style',null,css),h('div',{className:'content'},
+        h('header',null,h('h1',null,t('generalSettings')),h('p',{className:'sub'},t('generalSubtitle'))),
+        state.error&&h('div',{className:'notice bad',role:'alert'},state.error),state.notice&&h('div',{className:'notice ok',role:'status'},state.notice),
+        h('section',null,
+          h('strong',null,t('defaultAccount')),
+          h('p',{className:'sub'},t('defaultHelp')),
+          !state.activeProfile&&h('p',{className:'sub'},t('noDefault')),
+          ...defaults,
+        ),
+        h('section',null,h('strong',null,t('globalSignature')),
+          field('signatureName','signatureName'),field('signatureEmail','signatureEmail'),
+          btn(t('saveSignature'),saveSignature,false,'active')),
+         h('section',null,h('strong',null,t('accountLoginMethods')),h('p',{className:'sub'},t('profileHelp')),
+          ...state.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
+            h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
+            btn(t('githubLogout'),()=>logout(account),false,'bad'))),
+          !state.available&&h('p',{className:'sub'},t('gcm')),
+          h('div',{className:'row'},btn(t('addGithub'),login,!state.available,'active'),btn(t('addPlatform'),()=>set({adding:!state.adding,error:'',notice:''}),false,state.adding?'active':''))),
+         state.adding&&h('section',null,h('strong',null,t('addProfile')),
+          h('div',{className:'row'},h('select',{value:state.provider,disabled:state.busy,'aria-label':t('profileProvider'),onChange:event=>{
+            const provider=event.target.value,previous=providerHosts[state.provider]||'',next=providerHosts[provider]||''
+            set({provider,host:!state.host||state.host===previous?next:state.host,error:'',notice:''})
+          }},...providers.map(provider=>h('option',{key:provider,value:provider},t(provider))))),
+          field('username','profileUsername'),field('email','profileEmail'),field('host','profileHost'),
+          h('input',{type:'password',value:state.token,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:state.busy,autoComplete:'new-password',onChange:event=>set({token:event.target.value,error:'',notice:''})}),
+          h('p',{className:'sub'},t('tokenHint')),
+          h('div',{className:'row'},btn(t('addProfile'),saveProfile,!state.username.trim()||!state.email.trim()||!state.host.trim(),'active'),btn(t('cancel'),()=>set({adding:false,username:'',email:'',token:'',error:'',notice:''})))),
+      ))
+    }
+    function SessionWorkbench({ctx,sessionId,GitIcon}) {
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([])
       const positions=R.useRef({})
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',accounts:[],notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},profileProvider:'github',accountUser:'',accountEmail:'',accountHost:'github.com',accountToken:'',newRemoteName:'',newRemoteUrl:'',accountAdd:null}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:''}
       const [s,set]=R.useReducer((a,b)=>({...a,...b}),{...initial,filter:''})
       const depth=s.ask||s.page||s.menu||(s.commit&&s.detail)||s.commit
       R.useLayoutEffect(()=>{pane.current.scrollTop=depth?0:positions.current[s.tab]||0},[depth,s.tab,s.data])
@@ -364,7 +464,8 @@ window.__ModuleLoader__.load({
         const {workspace,repos}=await call({action:'repositories'})
         const repo=readRepo(sessionId,workspace,repos)
         set({...closed,workspace,repos,data:null})
-        try{await refresh('status',repo,workspace);set({repos})}catch(e){set({page:'repositories',repo:'.'});throw e}
+        try{await refresh('status',repo,workspace);set({repos})}
+        catch(e){if(!data)set({page:'repositories',repo:'.'});throw e}
       })
       function reloadLocalAccounts(root){
         const accounts=readLocalAccounts(root)
@@ -375,27 +476,11 @@ window.__ModuleLoader__.load({
         const bound=accounts?.remoteAccounts?.[remoteName]
         return accounts?.profiles?.find(profile=>profile.id===bound)||null
       }
-      function addProfile(){return task(async()=>{
-        const provider=s.profileProvider,username=s.accountUser.trim(),email=s.accountEmail.trim(),host=s.accountHost.trim().toLowerCase(),token=s.accountToken
-        if(!providers.includes(provider)||!validProfile({id:'check',provider,username,email,host})){set({error:t('profileInvalid')});return}
-        if(token)await call({action:'accountStore',provider,host,username,value:token})
-        const profile={id:provider+':'+host+':'+username,provider,username,email,host}
-        const profiles=[...s.profiles.filter(item=>item.id!==profile.id),profile]
-        writeJSON(accountKey,profiles)
-        set({profiles,accountUser:'',accountEmail:'',accountToken:'',accountAdd:null,notice:t('profileAdded')})
-      })}
       function applyProfile(profile){return task(async()=>{
-        if(data&&!data.empty)await call({action:'identitySave',name:profile.username,email:profile.email})
+        if(data&&!data.empty)await call({action:'identitySave',name:profile.username,email:profile.email,snapshot:data.snapshot})
         set({author:profile.username,email:profile.email,activeProfile:profile.id,notice:t('profileApplied')})
         if(data?.root)writeJSON(activeKey(data.root),profile.id)
       })}
-      function removeProfile(profile){
-        const profiles=s.profiles.filter(item=>item.id!==profile.id)
-        const remoteAccounts=Object.fromEntries(Object.entries(s.remoteAccounts).filter(([,id])=>id!==profile.id))
-        writeJSON(accountKey,profiles)
-        if(data?.root){writeJSON(remoteAccountsKey(data.root),remoteAccounts);if(s.activeProfile===profile.id)writeJSON(activeKey(data.root),'')}
-        set({profiles,remoteAccounts,...(s.activeProfile===profile.id?{activeProfile:''}:{})})
-      }
       function bindProfile(remoteName,id){
         const remoteAccounts={...s.remoteAccounts}
         if(id)remoteAccounts[remoteName]=id;else delete remoteAccounts[remoteName]
@@ -404,12 +489,15 @@ window.__ModuleLoader__.load({
       }
       async function credentials(preserveAddress=false){
         const pending=preserveAddress&&s.remote&&s.remoteUrl!==s.remote.address
-        set({...closed,page:'identity',accounts:[],available:false,accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',...(pending?{}:{remote:null,remoteUrl:''})})
+        set({...closed,page:'identity',...(pending?{}:{remote:null,remoteUrl:''})})
         const user=data&&!data.empty?await call({action:'identity'}):{}
         set({author:user.name||'',email:user.email||''})
-        set(await call({action:'githubAccounts'}))
         if(data&&!data.empty)set({remoteList:await call({action:'remoteList'})})
-        if(data?.root)reloadLocalAccounts(data.root)
+        if(data?.root){
+          const accounts=reloadLocalAccounts(data.root)
+          const active=accounts.profiles.find(profile=>profile.username===user.localName&&profile.email===user.localEmail)
+          set({activeProfile:active?.id||''})
+        }
       }
       async function pushRemote(chosen){
         const list=await call({action:'remoteList'})
@@ -484,9 +572,16 @@ window.__ModuleLoader__.load({
           set({remoteList:await call({action:'remoteList'})})
           return
         }
+        if(action==='init'){
+          const defaultId=readJSON(globalDefaultKey,'')
+          const profile=readLocalAccounts(null).profiles.find(item=>item.id===defaultId)
+          const current=await call({action:'status'})
+          if(profile&&!current.empty)await call({action:'identitySave',name:profile.username,email:profile.email,snapshot:current.snapshot})
+        }
         if(action==='draft')return set({msg:result})
         if(action==='edit'||action==='credentialManager')return
-        if(['identitySave','githubLogin','githubLogout'].includes(action))return credentials(true)
+        if(action==='identitySave')return credentials(true)
+        if(['githubLogin','githubLogout'].includes(action))return
         if(action==='clone'){
           const info=await call({action:'repositories'})
           await refresh('status',result,info.workspace);set({...info,notice:t('clone')+' · '+t('done')});return
@@ -570,33 +665,7 @@ window.__ModuleLoader__.load({
           h('div',{className:'row'},input('newRemoteName','remoteName'),input('newRemoteUrl','newRemoteUrl')),
           btn(t('addRemote'),addRemoteReview,!s.newRemoteName.trim()||!s.newRemoteUrl.trim(),'active'))
       }
-      function profile(){return h(R.Fragment,null,h('strong',null,t('identity')),
-        data&&!data.empty&&h('section',null,h('small',null,data.root),input('author','author'),input('email','email'),btn(t('identitySave'),()=>ask('identitySave',undefined,{name:s.author.trim(),email:s.email.trim()}),!s.author.trim()||!s.email.trim(),'active')),
-        h('section',null,h('strong',null,t('accounts')),
-          h('p',{className:'sub'},t('profileHelp')),
-          !s.profiles.length&&!s.accounts.length&&h('p',{className:'sub'},t('noAccounts')),
-          ...s.profiles.map(profile=>h('div',{key:profile.id,className:'accountCard'},
-            h('div',{className:'row'},h('strong',null,profile.username),h('span',{className:'accent'},t(profile.provider)),h('small',null,profile.host),profile.id===s.activeProfile&&h('span',{className:'ok'},'✓ '+t('activeProfile'))),
-            h('div',{className:'sub'},profile.email),
-            h('div',{className:'row'},btn(t('useProfile'),()=>applyProfile(profile),!data||data.empty,profile.id===s.activeProfile?'active':''),btn(t('removeProfile'),()=>removeProfile(profile),false,'bad')))),
-          ...s.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
-            h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
-            h('div',{className:'row'},btn(t('githubLogout'),()=>ask('githubLogout',account),false,'bad')))),
-          h('div',{className:'row'},
-            btn(t('addGithub'),()=>{set({accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''});ask('githubLogin')},!s.available,'active',!s.available?t('gcm'):t('addGithub')),
-            btn(t('addPlatform'),()=>set(s.accountAdd==='profile'?{accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''}:{accountAdd:'profile',error:'',notice:''}),false,s.accountAdd==='profile'?'active':'')),
-          !s.available&&h('p',{className:'sub'},t('gcm')),
-          s.accountAdd==='profile'&&h(R.Fragment,null,
-            h('strong',null,t('addProfile')),
-            h('div',{className:'row'},h('select',{value:s.profileProvider,disabled:busy,'aria-label':t('profileProvider'),onChange:e=>{
-              const provider=e.target.value,previous=providerHosts[s.profileProvider]||'',nextHost=providerHosts[provider]||''
-              set({profileProvider:provider,accountHost:!s.accountHost||s.accountHost===previous?nextHost:s.accountHost,error:'',notice:''})
-            }},...providers.map(provider=>h('option',{key:provider,value:provider},t(provider))))),
-            input('accountUser','profileUsername'),input('accountEmail','profileEmail'),input('accountHost','profileHost'),
-            h('input',{type:'password',value:s.accountToken,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:busy,autoComplete:'new-password',onChange:e=>set({accountToken:e.target.value,error:'',notice:''})}),
-            h('p',{className:'sub'},t('tokenHint')),
-            row(btn(t('addProfile'),addProfile,!s.accountUser.trim()||!s.accountEmail.trim()||!s.accountHost.trim(),'active'),btn(t('cancel'),()=>set({accountAdd:null,accountUser:'',accountEmail:'',accountToken:'',error:'',notice:''}))))),
-        remoteManager(),btn(t('credentialManager'),()=>load(s.tab,{action:'credentialManager'})))}
+      function profile(){return h(R.Fragment,null,h('strong',null,t('remoteManage')),remoteManager())}
       function changes(k,files){
         const staged=k==='staged',action=staged?'unstage':'stage'
         const render=(f,label=f.path)=>h('div',{key:f.path,className:'row list'+(s.detail?.path===f.path&&s.detail.staged===staged?' selected':'')},h('code',{className:staged?'ok':k==='conflict'||f.code==='D'?'bad':'accent'},f.code),
@@ -845,36 +914,29 @@ window.__ModuleLoader__.load({
       return h('div',{ref:pane,className:'acgit',role:'region','aria-label':t('title'),onKeyDown:e=>{
         if(e.key==='Escape'&&depth&&!busy){e.stopPropagation();back()}
       }},h('style',null,css),h('div',{className:wide?'content wide':'content'},
-          h('header',null,row(h('h1',null,t('title')),
+          h('header',null,row(h('h1',null,t('sessionTitle')),
             sessionId&&!s.ask&&btn(t('repositories'),()=>task(async()=>{const info=await call({action:'repositories'});if(info.workspace!==s.workspace)set({...initial,data:null});set({...closed,...info,page:'repositories'})})),
-            sessionId&&!s.ask&&btn(t('identity'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),
+            sessionId&&!s.ask&&btn(t('remoteManage'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),
             sessionId&&!s.ask&&h('label',{className:'autoRefresh',title:t('refreshPaused')},h('input',{type:'checkbox',checked:autoRefresh,disabled:busy,onChange:e=>setAutoRefresh(e.target.checked)}),t('autoRefresh')+' · '+t('refreshSeconds',{seconds:15})),
-            !embedded&&btn(t('chat'),()=>ctx.layout.selectPanel(null))),
+          ),
             data&&h('div',{className:'row sub'},h('span',{className:'grow clip',title:data.root},data.root),data.branch&&h('strong',{className:'accent'},data.branch),data.upstream&&h('span',null,data.upstream,'  ↑ ',data.ahead,'  ↓ ',data.behind))),
           depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','history','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           sessionId?body():h('section',{className:'placeholder'},t('selectSession'))))
     }
-    return {inject:['slots','locale','connection','layout'],parsePatch,buildFileTree,mergeHistory,Panel,apply(ctx){
+    return {inject:['slots','locale','connection','layout'],parsePatch,buildFileTree,mergeHistory,Panel:SessionWorkbench,SessionWorkbench,GeneralSettings,apply(ctx){
       for(const [i,lang] of ['zh','en'].entries())ctx.effect(()=>ctx.locale.register('branchlightGit',lang,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))))
       const id='branchlight-git',t=ctx.locale.bind('branchlightGit')
-      function WorkspaceGit({useSessions}){
-        const sessionId=useSessions(list=>{
-          const active=Object.values(list.byId).filter(item=>item.retainedBy?.mainView>0)
-          return active.length===1?active[0].id:null
-        })
-        return h(Panel,{key:sessionId,sessionId,ctx,GitIcon})
-      }
       function ConversationGit({sessionId}){
-        return h(Panel,{key:sessionId,sessionId,ctx,GitIcon,embedded:true})
+        return h(SessionWorkbench,{key:sessionId,sessionId,ctx,GitIcon})
       }
       function GitIcon({size,active}){
         return h('svg',{width:size,height:size,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:active?2:1.6,'aria-hidden':true},
           h('path',{d:'M5 6v8m0-1c0-5 10-1 10-7'}),h('circle',{cx:5,cy:4,r:2.2}),h('circle',{cx:5,cy:16,r:2.2}),h('circle',{cx:15,cy:4,r:2.2}))
       }
-      ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:id,locale:'branchlightGit'},WorkspaceGit))
-      ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:11,label:()=>t('title'),locale:'branchlightGit'},GitIcon))
-      ctx.slots.inject('conversation.view',()=>ctx.slots.register({name:'conversation.view',id,order:40,label:()=>t('title'),locale:'branchlightGit'},ConversationGit))
+      ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:id,locale:'branchlightGit'},()=>h(GeneralSettings,{ctx})))
+      ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:11,label:()=>t('sidebarTitle'),locale:'branchlightGit'},GitIcon))
+      ctx.slots.inject('conversation.view',()=>ctx.slots.register({name:'conversation.view',id,order:40,label:()=>t('sessionTitle'),locale:'branchlightGit'},ConversationGit))
     }}
   }
 })

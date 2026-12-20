@@ -61,6 +61,19 @@ export async function identity(root, request, signal) {
   const { action, name, email, value } = request
   if (signal?.aborted) throw Error('操作已取消。')
   const system = join(process.env.SystemRoot || 'C:\\Windows','System32')
+  if(action==='globalIdentity'||action==='globalIdentitySave'){
+    const globalName=request.name,globalEmail=request.email
+    if(action==='globalIdentitySave'&&(!validName(globalName)||!validEmail(globalEmail)))throw Error('请填写有效的 Git 姓名与邮箱。')
+    const global=async key=>command('git',['config','--global','--get',key],system,signal,{read:true,optional:true})
+    if(action==='globalIdentitySave'){
+      try{
+        await command('git',['config','--global','user.name',globalName.trim()],system,signal)
+        await command('git',['config','--global','user.email',globalEmail.trim()],system,signal)
+      }catch{throw Error('无法保存全局 Git 署名，请检查本机 Git 配置权限。')}
+    }
+    try{return {name:await global('user.name'),email:await global('user.email')}}
+    catch{throw Error('无法读取本机全局 Git 署名。')}
+  }
   if (action === 'accountStore') {
     const { provider = 'custom', host, username } = request
     const validHost = typeof host === 'string' && host.length <= 253 && !host.includes('..') && /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(host)

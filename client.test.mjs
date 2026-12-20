@@ -38,9 +38,10 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   assert.equal(limited.dirs.get('src').visibleCount,100,'tree limits rendered entries without losing total counts')
   assert.equal(limited.dirs.get('src').files.length,100,'only the visible file page is rendered')
   const registrations=[]
+  const locales=[]
   plugin.apply({
     effect(fn){return fn()},
-    locale:{register(){return ()=>{}},bind(){return key=>key}},
+    locale:{register(namespace,language,messages){locales.push({namespace,language,messages});return ()=>{}},bind(){return key=>key}},
     slots:{
       inject(slot,fn){fn()},
       register(options,component){registrations.push({options,component});return ()=>{}},
@@ -50,8 +51,10 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   const view=registrations.find(entry=>entry.options.name==='conversation.view')
   assert.equal(view.options.id,'branchlight-git')
   assert.equal(view.options.order,40)
-  assert.equal(view.options.label(),'title')
+  assert.equal(view.options.label(),'sessionTitle')
+  assert.equal(locales.find(item=>item.language==='zh').messages.sessionTitle,'Git')
   assert.equal(typeof view.component,'function')
   const main=registrations.find(entry=>entry.options.name==='main')
   assert.equal(main.options.key,'branchlight-git')
+  assert.equal(registrations.find(entry=>entry.options.name==='sidebar.panellist').options.label(),'sidebarTitle')
 })
