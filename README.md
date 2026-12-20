@@ -4,11 +4,18 @@
 
 > 它不会替你自动提交或推送。点击这些操作前，你可以先检查文件和差异。
 
+## 功能预览
+
+点击截图可查看大图。
+
+| 通用设置 | 仓库状态 | 分支与标签 | 提交历史 |
+| :---: | :---: | :---: | :---: |
+| [![账号登录与默认 Git 署名](./docs/screenshots/settings.png)](./docs/screenshots/settings.png) | [![工作区状态与远程同步操作](./docs/screenshots/status.png)](./docs/screenshots/status.png) | [![本地分支、远程分支和标签列表](./docs/screenshots/branches.png)](./docs/screenshots/branches.png) | [![提交记录与分支图](./docs/screenshots/history.png)](./docs/screenshots/history.png) |
+| 管理账号凭据，设置默认署名。 | 查看工作区改动，拉取或推送代码。 | 创建、切换分支，管理标签。 | 搜索提交记录，查看分支图和代码差异。 |
+
 ## 怎么打开
 
-在聊天标签栏中点击 **Git**，打开当前会话工作目录对应的 Git 工作台。左侧导航的 **枝光 Git**  则可以在没有活动会话时管理本机账号凭据、默认账号和 Git 署名，两者用途不同。
-
-标签栏不提供额外的「返回聊天」按钮；点击 Harness 的 **对话** 标签即可返回。左侧通用设置不会绑定或切换会话工作目录。
+在聊天标签栏中点击 **Git**，打开当前会话工作目录对应的 Git 工作台。左侧导航的 **枝光 Git**  则可以在没有活动会话时管理本机账号凭据、默认账号和 Git 署名，两者用途不同。点击 Harness 的 **对话** 标签即可返回。左侧通用设置不会绑定或切换会话工作目录。
 
 会话工作台顶部有四个区域：**状态、分支、提交、储藏**。第一次使用前，请先选择当前会话。远程列表和远程账号绑定只属于这个会话工作目录。
 
@@ -114,4 +121,3 @@ node --test client.test.mjs client-render.test.mjs test.mjs advanced.test.mjs un
 ```
 
 本项目参考了 [AiCode 的 Git 源码](https://github.com/jieapi/AiCode/tree/main/app/src/main/java/com/aicode/feature/git)和[使用指南](https://github.com/jieapi/AiCode/blob/main/docs-site/docs/guide/git.md)。项目按 **GNU GPL v3.0（GPL-3.0-only）** 发布；分发时请一并保留 [许可证全文](./LICENSE) 和来源说明。
-
