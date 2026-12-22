@@ -43,12 +43,13 @@ async function run(ctx, sessionId, request, signal, fromUI) {
   const session = typeof sessionId === 'string' && ctx.sessions.get(sessionId)
   if (!session) throw Error('请先打开一个本地会话，再刷新 Git 面板。')
   if (ctx.workingDirectory.host(session)) throw Error('Git 面板不支持远程工作目录。')
-  // operate runs native Git, not a sandbox-aware subprocess provider.
+  // Native Git still runs with the user's permissions, so gate it to writable workspaces.
   const policy = ctx.sandboxPolicy.resolve({ session })
   const cwd = ctx.workingDirectory.get(session)
-  if (policy.mode !== 'danger-full-access' || policy.workspaceRoot !== cwd) {
-    throw Error('当前会话的沙箱策略不允许直接运行本机 Git。')
-  }
+  if (!['workspace-write','danger-full-access'].includes(policy.mode))
+    throw Error('当前会话只允许读取。请切换到「工作区内修改」或更高权限后再使用 Git 面板。')
+  if (policy.workspaceRoot !== cwd)
+    throw Error('当前会话的工作区范围与 Git 面板不一致，请重新打开会话后重试。')
   signal.throwIfAborted()
   const {action,repo='.'}=request
   if (action==='repositories') return {workspace:cwd,repos:await repositories(cwd,signal)}

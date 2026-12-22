@@ -79,7 +79,12 @@ test('Owner RPC, repository scope, agent boundary, staged AI draft and stale act
     assert.equal(git('remote','get-url','--push','other'),address)
     git('remote','set-url','--add','--push','other',ssh)
     assert((await info()).multiple);await assert.rejects(save(address,'other','pushOnly'))
-    policy='workspace-write';await assert.rejects(rpc('status'));policy='danger-full-access'
+    policy='workspace-write'
+    assert.equal((await rpc('status')).head,head)
+    await rpc('stage',{path:'one.txt',snapshot:(await rpc('status')).snapshot})
+    assert((await rpc('status')).staged.some(file=>file.path==='one.txt'))
+    policy='read-only';await assert.rejects(rpc('status'),/只读|工作区内修改/)
+    policy='danger-full-access'
     dispose();await assert.rejects(rpc('status'))
   }finally{
     assert(dirname(cwd)===base&&basename(cwd).startsWith('acgit-rpc-'))
