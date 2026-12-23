@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
 // A small synchronous hook runner catches render-time errors without a browser.
-function harness({rejectPush=false}={}){
+function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
   const calls=[]
   const storage=new Map()
@@ -23,7 +23,7 @@ function harness({rejectPush=false}={}){
   if(typeof type==='function')return type(p)
       return {type,props:p}
     },
-    useRef(init){return hook({current:init})},
+  useRef(init){return hook({current:init})},
     useReducer(reducer,init){const h=hook({value:init});return [h.value,action=>{h.value=reducer(h.value,action);schedule()}]},
     useState(init){return React.useReducer((_,next)=>typeof next==='function'?next(_):next,init)},
     useMemo(fn,deps){const h=hook({});if(!h.deps||!equal(h.deps,deps)){h.value=fn();h.deps=deps}return h.value},
@@ -41,6 +41,7 @@ function harness({rejectPush=false}={}){
   const status={root:'C:/sample',branch:'main',head:'a'.repeat(40),parent:'b'.repeat(40),upstream:'origin/main',ahead:1,behind:0,
     staged:[{code:'M',path:'src/app.js'}],modified:[{code:'M',path:'src/lib/tool.js'}],untracked:[{code:'?',path:'README.md'}],conflict:[],remotes:['origin','gitee'],stashes:[],merging:false,lastMessage:'initial',snapshot:'test'}
   const fileHistory=[{hash:'c'.repeat(40),time:Date.now()-5000,author:'Tester',subject:'Update app file'}]
+  const commitRows=[{hash:'a'.repeat(40),parents:['b'.repeat(40)],time:Date.now()-1000,author:'Tester',subject:'Current commit',labels:['main'],files:[{code:'M',path:'src/app.js'}]},{hash:'b'.repeat(40),parents:['c'.repeat(40)],time:Date.now()-5000,author:'Tester',subject:'Older commit',labels:[],files:[{code:'M',path:'src/lib/tool.js'}]},{hash:'c'.repeat(40),parents:[],time:Date.now()-10000,author:'Tester',subject:'First commit',labels:[],files:[]}]
   const patch='diff --git a/src/app.js b/src/app.js\n--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1 @@\n-old\n+new\n'
   let remotes=[
     {name:'origin',address:'https://github.com/alice/project.git',pushAddress:'',pushOnly:false,multiple:false,provider:'github'},
@@ -54,11 +55,18 @@ function harness({rejectPush=false}={}){
       calls.push({...payload.request})
       if(action==='repositories')return {ok:true,value:{workspace:'C:/sample',repos:['.']}}
       if(action==='status')return {ok:true,value:{...status,empty:payload.request.repo==='.'?status.empty:false}}
+      if(action==='history'&&payload.request.mode==='graph'){
+        if(payload.request.offset&&rejectMore)return {ok:false,error:{message:'historyChanged'}}
+        return {ok:true,value:{rows:payload.request.offset?[commitRows.at(-1)]:commitRows,more:!payload.request.offset}}
+      }
       if(action==='stage'&&payload.request.path==='src')return {ok:true,value:'staged directory'}
       if(action==='diff')return {ok:true,value:patch}
       if(action==='fileHistory')return {ok:true,value:fileHistory}
-      if(action==='commitInfo')return {ok:true,value:'commit ccccccc\nAuthor: Tester\n\nUpdate app file'}
-      if(action==='commitFiles')return {ok:true,value:[{code:'M',path:'src/app.js'}]}
+      if(action==='commitInfo'){
+        if(slowOlder&&payload.request.value==='b'.repeat(40))await new Promise(resolve=>setTimeout(resolve,40))
+        return {ok:true,value:'commit '+payload.request.value.slice(0,7)+'\nAuthor: Tester\n\n'+(commitRows.find(item=>item.hash===payload.request.value)?.subject||'Update app file')}
+      }
+      if(action==='commitFiles')return {ok:true,value:commitRows.find(item=>item.hash===payload.request.value)?.files||[{code:'M',path:'src/app.js'}]}
       if(action==='identity')return {ok:true,value:{name:'Tester',email:'tester@example.invalid',localName:'Tester',localEmail:'tester@example.invalid'}}
       if(action==='globalIdentity')return {ok:true,value:{name:'Global Tester',email:'global@example.invalid'}}
       if(action==='globalIdentitySave')return {ok:true,value:{name:payload.request.name,email:payload.request.email}}
@@ -115,6 +123,7 @@ function textOf(node){
   return textOf(node.props?.children)
 }
 const button=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='button'&&textOf(node)===label)found=node});return found}
+const buttonContaining=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='button'&&textOf(node).includes(label))found=node});return found}
 const field=(tree,placeholder)=>{let found;walk(tree,node=>{if(!found&&node.type==='input'&&node.props.placeholder===placeholder)found=node});return found}
 const inputByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='input'&&node.props['aria-label']===label)found=node});return found}
 const selectByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='select'&&node.props['aria-label']===label)found=node});return found}
@@ -140,8 +149,139 @@ test('workbench renders status, side-by-side diff and file history without a hoo
   walk(h.tree,node=>{if(!historyButton&&node.type==='button'&&textOf(node).includes('Update app file'))historyButton=node})
   assert(historyButton,'file history commit is selectable')
   await historyButton.props.onClick();await tick()
-  assert(textOf(h.tree).includes('Update app file'),'file history opens commit details')
+  assert(textOf(h.tree).includes('First commit'),'file history opens commit details')
   assert.equal(h.status.staged.length,1,'viewing file history does not stage or alter files')
+})
+
+test('status redesign summarizes sync and change counts while preserving review and commit actions',async()=>{
+  const h=harness();h.render();await tick()
+  assert(textOf(h.tree).includes('syncAhead'),'status explains the local-ahead state')
+  assert(textOf(h.tree).includes('staged'),'status summary includes staged files')
+  assert(textOf(h.tree).includes('modified'),'status summary includes unstaged files')
+  assert(button(h.tree,'fetch')&&button(h.tree,'pull')&&button(h.tree,'push'),'all sync actions remain available')
+  assert(button(h.tree,'commit · 1'))
+  assert(textOf(h.tree).includes('commitTarget')&&textOf(h.tree).includes('src/app.js'),'commit panel lists exactly the staged target')
+  assert(textOf(h.tree).includes('commitBlockedMessage'),'commit panel explains why an empty message blocks submission')
+  button(h.tree,'1staged').props.onClick()
+  assert(button(h.tree,'app.js')&&!button(h.tree,'tool.js'))
+  assert(button(h.tree,'unstageAll').props.disabled)
+  field(h.tree,'filter').props.onChange({target:{value:'tool'}})
+  assert(!button(h.tree,'tool.js')&&!button(h.tree,'app.js'))
+  button(h.tree,'allFiles').props.onClick()
+  assert(button(h.tree,'tool.js')&&!button(h.tree,'app.js'))
+  button(h.tree,'resetFilters').props.onClick()
+  assert(!button(h.tree,'stageAll').props.disabled)
+  Object.assign(h.status,{ahead:0,behind:0,staged:[],modified:[],untracked:[]})
+  await button(h.tree,'status').props.onClick();await tick()
+  assert(textOf(h.tree).includes('cleanHint'),'clean state is an intentional, concise health state')
+  assert(button(h.tree,'history'),'clean state still links to commit history')
+  assert(textOf(h.tree).includes('lastCommitTools')&&button(h.tree,'undoCommit'),'clean state preserves amend and undo tools')
+  assert(!button(h.tree,'commit · 0')&&!textOf(h.tree).includes('commitBlockedStage'))
+  Object.assign(h.status,{branch:'(detached)',upstream:''})
+  await button(h.tree,'status').props.onClick()
+  assert(textOf(h.tree).includes('detachedSync')&&button(h.tree,'push').props.disabled)
+})
+
+test('commit composer shows only staged targets and explains blocked, merge and amend states',async()=>{
+  const h=harness();h.render();await tick()
+  let targetList,description
+  walk(h.tree,node=>{
+    if(node.props?.className==='commitTargetList')targetList=node
+    if(node.type==='textarea'&&node.props['aria-label']==='commitMessageLabel')description=node
+  })
+  assert(targetList&&description)
+  assert(textOf(targetList).includes('src/app.js'))
+  assert(!textOf(targetList).includes('src/lib/tool.js')&&!textOf(targetList).includes('README.md'))
+  assert(button(h.tree,'commit · 1').props.disabled)
+  description.props.onChange({target:{value:'feat: composer review'}})
+  assert(!button(h.tree,'commit · 1').props.disabled)
+  Object.assign(h.status,{staged:[],modified:[{code:'M',path:'src/a.js'}]})
+  await button(h.tree,'status').props.onClick();await tick()
+  assert(textOf(h.tree).includes('commitBlockedStage'))
+  assert(textOf(h.tree).includes('unstagedDraftNote'))
+  assert(button(h.tree,'commit · 0').props.disabled)
+  const toggleAmend=checked=>{
+    let label
+    walk(h.tree,node=>{if(node.type==='label'&&textOf(node)==='amend')label=node})
+    label.props.children[0].props.onChange({target:{checked}})
+  }
+  toggleAmend(true)
+  assert(button(h.tree,'push').props.disabled)
+  assert(textOf(h.tree).includes('amendOnly'))
+  assert(button(h.tree,'draft').props.disabled&&button(h.tree,'undoCommit').props.disabled)
+  assert(!button(h.tree,'amend').props.disabled)
+  button(h.tree,'amend').props.onClick()
+  assert(button(h.tree,'confirm · amend')&&textOf(h.tree).includes('rewrite'))
+  button(h.tree,'cancel').props.onClick()
+  toggleAmend(false)
+  Object.assign(h.status,{merging:true,conflict:[{code:'UU',path:'src/a.js'}]})
+  await button(h.tree,'status').props.onClick();await tick()
+  assert(textOf(h.tree).includes('commitBlockedConflict'))
+  assert(button(h.tree,'mergeCommit').props.disabled)
+  Object.assign(h.status,{conflict:[],modified:[],staged:[{code:'M',path:'src/a.js'}]})
+  await button(h.tree,'status').props.onClick();await tick()
+  assert(textOf(h.tree).includes('commitBlockedMerge'))
+  assert(!button(h.tree,'mergeCommit').props.disabled)
+  assert(button(h.tree,'commitPush').props.disabled)
+})
+
+test('commit browser keeps the history list visible while switching the selected commit',async()=>{
+  const h=harness();h.render();await tick()
+  await button(h.tree,'history').props.onClick();await tick()
+  assert(buttonContaining(h.tree,'Current commit'),'history list shows commit records')
+  const logGridAtStart=(()=>{let found;walk(h.tree,node=>{if(node.props?.className==='logGrid')found=node});return found})()
+  const footAtStart=(()=>{let found;walk(logGridAtStart,node=>{if(node.props?.className==='logFoot')found=node});return found})()
+  assert(button(footAtStart,'more'),'pagination control is inside the history list')
+  await button(footAtStart,'more').props.onClick();await tick()
+  assert(textOf(h.tree).includes('end'),'load more completes and reports the history end')
+  await buttonContaining(h.tree,'Current commit').props.onClick();await tick()
+  assert(buttonContaining(h.tree,'Older commit'),'selected commit detail opens beside the history list')
+  assert(button(h.tree,'src/app.js'),'selected commit file list remains available')
+  let workspace,logGrid,aside
+  walk(h.tree,node=>{
+    if(node.props?.className==='historyWorkspace')workspace=node
+    if(node.props?.className==='logGrid')logGrid=node
+    if(node.props?.className==='commitDetailPane')aside=node
+  })
+  assert.equal(workspace.props.children.length,2,'history workspace has exactly list and detail columns')
+  assert.equal(workspace.props.children[0],logGrid)
+  assert.equal(workspace.props.children[1],aside)
+  let logFoot
+  walk(logGrid,node=>{if(node.props?.className==='logFoot')logFoot=node})
+  assert(logFoot,'load-more controls belong inside the history list column')
+  assert(buttonContaining(h.tree,'viewCommitDetails'))
+  assert(buttonContaining(h.tree,'Current commit').props['aria-current'],'selected commit is announced accessibly')
+  await buttonContaining(h.tree,'Older commit').props.onClick();await tick()
+  assert(buttonContaining(h.tree,'Current commit'),'switching details leaves the list mounted')
+  assert(button(h.tree,'src/lib/tool.js'),'newly selected commit files render')
+  const older=h.calls.filter(call=>call.action==='commitInfo').at(-1)
+  assert.equal(older.value,'b'.repeat(40))
+  field(h.tree,'search').props.onChange({target:{value:'Current commit'}})
+  assert(textOf(h.tree).includes('Older commit')&&textOf(h.tree).includes('selectedHiddenByFilter'),'searching does not remove selected details')
+  assert(button(h.tree,'clearSearch'),'filtered selection can be brought back into the list')
+  button(h.tree,'clearSearch').props.onClick()
+  assert(buttonContaining(h.tree,'Older commit'))
+})
+
+test('history pagination failures use the workbench error channel',async()=>{
+  const h=harness({rejectMore:true});h.render();await tick()
+  await button(h.tree,'history').props.onClick();await tick()
+  let foot;walk(h.tree,node=>{if(node.props?.className==='logFoot')foot=node})
+  await button(foot,'more').props.onClick();await tick()
+  assert(textOf(h.tree).includes('historyChanged'))
+  assert(h.calls.some(call=>call.action==='history'&&call.offset===2))
+})
+
+test('rapid history selection keeps the last selected commit',async()=>{
+  const h=harness({slowOlder:true});h.render();await tick()
+  await button(h.tree,'history').props.onClick();await tick()
+  buttonContaining(h.tree,'Current commit').props.onClick()
+  await tick()
+  buttonContaining(h.tree,'Older commit').props.onClick()
+  buttonContaining(h.tree,'First commit').props.onClick()
+  await new Promise(resolve=>setTimeout(resolve,55));await tick()
+  assert(buttonContaining(h.tree,'First commit').props['aria-current'])
+  assert(textOf(h.tree).includes('First commit'))
 })
 
 test('multi-provider account profiles, remote management, bound account push and tag push',async()=>{
