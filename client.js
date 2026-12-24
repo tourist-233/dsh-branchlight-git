@@ -91,6 +91,10 @@ window.__ModuleLoader__.load({
       more:['显示更多','Show more'],nodiff:['无可显示的差异','No diff to display'],busy:['处理中…','Working…'],review:['检查后确认操作','Review this action'],
       retry:['请刷新后核对仓库状态','Refresh to verify repository state'],noRemote:['未配置远程仓库','No remote configured']
     }
+    // Match the owning scrollport, not the slot wrappers or the number of docks.
+    const gitViewCss = `
+      [data-conversation-scroll]:has([data-branchlight-git-view]) > [data-composer-seat]:not(:has([data-approval-key],[data-plan-review-key],[data-question-key],[data-cua-first-use])){display:none!important}
+    `
     const css = `
       .acgit{--line:var(--dsw-alias-border-l1);--soft:var(--dsw-alias-bg-layer-2);--accent:var(--dsw-alias-brand-text);--bad:var(--dsw-alias-state-error-primary);--ok:var(--dsw-alias-state-success-primary);width:100%;height:100%;min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;container:gitpage / inline-size;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:14px;line-height:1.6;user-select:text}
       .acgit *{box-sizing:border-box}.acgit .content{padding:28px clamp(24px,4vw,48px) 48px;margin:auto;max-width:1080px;overflow-wrap:anywhere}.acgit .content.wide{max-width:1520px}
@@ -430,7 +434,7 @@ window.__ModuleLoader__.load({
              h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
        ))
     }
-    function SessionWorkbench({ctx,sessionId,GitIcon}) {
+    function SessionWorkbench({ctx,sessionId,GitIcon,pendingInteraction}) {
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([]),historyList=R.useRef(null),historyDetail=R.useRef(null),commitRequest=R.useRef(0)
       const positions=R.useRef({})
@@ -1057,9 +1061,9 @@ window.__ModuleLoader__.load({
         return s.tab==='status'?status():s.tab==='branches'?branches():history()
       }
       const wide=s.tab==='status'&&!depth||s.tab==='history'&&!depth||s.commit&&s.detail
-      return h('div',{ref:pane,className:'acgit',role:'region','aria-label':t('title'),onKeyDown:e=>{
+      return h('div',{ref:pane,className:'acgit',role:'region','data-branchlight-git-view':pendingInteraction?undefined:'','aria-label':t('title'),onKeyDown:e=>{
         if(e.key==='Escape'&&depth&&!busy){e.stopPropagation();back()}
-      }},h('style',null,css),h('div',{className:wide?'content wide':'content'},
+      }},h('style',null,css),!pendingInteraction&&h('style',null,gitViewCss),h('div',{className:wide?'content wide':'content'},
           h('header',null,row(h('h1',null,t('sessionTitle')),
             sessionId&&!s.ask&&btn(t('repositories'),()=>task(async()=>{const info=await call({action:'repositories'});if(info.workspace!==s.workspace)set({...initial,data:null});set({...closed,...info,page:'repositories'})})),
             sessionId&&!s.ask&&btn(t('remoteManage'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),
@@ -1073,8 +1077,9 @@ window.__ModuleLoader__.load({
     return {inject:['slots','locale','connection','layout'],parsePatch,buildFileTree,mergeHistory,Panel:SessionWorkbench,SessionWorkbench,GeneralSettings,apply(ctx){
       for(const [i,lang] of ['zh','en'].entries())ctx.effect(()=>ctx.locale.register('branchlightGit',lang,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))))
       const id='branchlight-git',t=ctx.locale.bind('branchlightGit')
-      function ConversationGit({sessionId}){
-        return h(SessionWorkbench,{key:sessionId,sessionId,ctx,GitIcon})
+      function ConversationGit({sessionId,useSessionStatus}){
+        const pendingInteraction=useSessionStatus?.(snapshot=>!!snapshot.get(sessionId)?.pendingInteraction)
+        return h(SessionWorkbench,{key:sessionId,sessionId,ctx,GitIcon,pendingInteraction})
       }
       function GitIcon({size,active}){
         return h('svg',{width:size,height:size,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:active?2:1.6,'aria-hidden':true},

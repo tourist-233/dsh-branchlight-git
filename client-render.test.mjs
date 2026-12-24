@@ -110,7 +110,8 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
   const main=registrations.find(entry=>entry.options.name==='main')
   const conversation=registrations.find(entry=>entry.options.name==='conversation.view')
   return {render,get tree(){return tree},React,status,fileHistory,calls,registrations,GeneralSettings:main.component,Conversation:conversation.component,
-    renderMain(){renderTarget=()=>main.component({});render()},renderConversation(sessionId='local-session'){renderTarget=()=>conversation.component({sessionId});render()}}
+    renderMain(){renderTarget=()=>main.component({});render()},renderConversation(sessionId='local-session',pendingInteraction){
+      renderTarget=()=>conversation.component({sessionId,useSessionStatus:select=>select(new Map([[sessionId,{pendingInteraction}]]))});render()}}
 }
 
 function walk(node,visit){
@@ -394,6 +395,25 @@ test('sidebar is a general no-session settings page and conversation entry stays
   assert(textOf(h.tree).includes('sessionTitle'),`conversation tab identifies the current session workbench: ${textOf(h.tree).slice(-250)}`)
   assert(!button(h.tree,'chat'),'conversation Git tab does not show a return-to-chat button')
   assert(h.calls.some(call=>call.action==='repositories'),'conversation workbench resolves its session workspace')
+})
+
+test('Git conversation view marks its root for scoped composer hiding',async()=>{
+  const h=harness();h.renderConversation('git-session');await tick()
+  let root
+  walk(h.tree,node=>{if(!root&&node.props?.['data-branchlight-git-view']==='')root=node})
+  assert(root,'Git view exposes a scoped root marker')
+  const rule='[data-conversation-scroll]:has([data-branchlight-git-view]) > [data-composer-seat]:not(:has([data-approval-key],[data-plan-review-key],[data-question-key],[data-cua-first-use])){display:none!important}'
+  assert(textOf(h.tree).includes(rule))
+  for(const tab of ['branches','history','stashTab','status']){
+    await button(h.tree,tab).props.onClick()
+    assert(textOf(h.tree).includes(rule),tab)
+  }
+  h.renderConversation('git-session',{})
+  assert(!textOf(h.tree).includes(rule),'leave pending interactions visible')
+  h.renderConversation('git-session')
+  assert(textOf(h.tree).includes(rule),'hide the composer again once the interaction ends')
+  const settings=harness();settings.renderMain();await tick()
+  assert(!textOf(settings.tree).includes(rule))
 })
 
 test('general settings exposes login methods, adds platform credentials and saves a default without session RPC',async()=>{
