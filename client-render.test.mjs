@@ -70,6 +70,9 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
       if(action==='identity')return {ok:true,value:{name:'Tester',email:'tester@example.invalid',localName:'Tester',localEmail:'tester@example.invalid'}}
       if(action==='globalIdentity')return {ok:true,value:{name:'Global Tester',email:'global@example.invalid'}}
       if(action==='globalIdentitySave')return {ok:true,value:{name:payload.request.name,email:payload.request.email}}
+      if(action==='defaultBranch')return {ok:true,value:{value:'main'}}
+      if(action==='defaultBranchSave')return {ok:true,value:{value:payload.request.value}}
+      if(action==='environmentInfo')return {ok:true,value:{git:{available:true,version:'git version 2.45.0'},credentialManager:{available:true,version:'GCM 2.6.0'},platform:'win32'}}
       if(action==='githubAccounts')return {ok:true,value:{available:true,accounts:['alice']}}
       if(action==='remoteInfo')return {ok:true,value:{remote:'origin',ref:'refs/heads/main',exists:true,address:remotes[0].address,pushOnly:false,multiple:false}}
       if(action==='remoteList')return {ok:true,value:remotes}
@@ -384,7 +387,9 @@ test('sidebar is a general no-session settings page and conversation entry stays
   assert(textOf(h.tree).includes('defaultAccount'),'sidebar includes global default identity settings')
   assert(textOf(h.tree).includes('globalSignature'),'sidebar includes default Git signature fields')
   assert(h.calls.some(call=>call.action==='githubAccounts'),'general settings can inspect machine accounts without an active chat session')
+  assert(h.calls.some(call=>call.action==='defaultBranch')&&h.calls.some(call=>call.action==='environmentInfo'),'general settings loads branch defaults and diagnostics')
   assert(!h.calls.some(call=>['repositories','status','remoteList','identity','identitySave'].includes(call.action)),'general settings does not bind to a chat repository')
+  assert(textOf(h.tree).includes('defaultBranchName')&&textOf(h.tree).includes('environmentDiagnostics'),'general settings exposes branch defaults and environment diagnostics')
   h.renderConversation('chat-a');await tick()
   assert(textOf(h.tree).includes('sessionTitle'),`conversation tab identifies the current session workbench: ${textOf(h.tree).slice(-250)}`)
   assert(!button(h.tree,'chat'),'conversation Git tab does not show a return-to-chat button')
@@ -406,7 +411,7 @@ test('general settings exposes login methods, adds platform credentials and save
   await button(h.tree,'saveSignature').props.onClick();await tick()
   assert(h.calls.some(call=>call.action==='globalIdentitySave'&&call.name==='Default Alice'&&call.email==='default@example.invalid'),`global signature is persisted through the no-session API: ${JSON.stringify(h.calls)} error=${textOf(h.tree).slice(-300)} inputs=${JSON.stringify([inputByLabel(h.tree,'signatureName')?.props,inputByLabel(h.tree,'signatureEmail')?.props])}`)
   await button(h.tree,'setDefault').props.onClick();await tick()
-  const stateCalls=h.calls.filter(call=>!['githubAccounts','globalIdentity','globalIdentitySave','accountStore','githubLogin','githubLogout'].includes(call.action))
+   const stateCalls=h.calls.filter(call=>!['githubAccounts','globalIdentity','globalIdentitySave','accountStore','githubLogin','githubLogout','defaultBranch','environmentInfo'].includes(call.action))
   assert.equal(stateCalls.length,0,'global account settings never call session Git APIs')
   h.renderConversation('fresh-session');await tick()
   assert(!h.calls.some(call=>call.action==='identitySave'),'opening a new session workbench does not write global defaults into an existing repository identity')

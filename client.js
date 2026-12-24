@@ -46,6 +46,8 @@ window.__ModuleLoader__.load({
       resetFilters:['清空筛选','Clear filters'],sideBySide:['并排','Side by side'],unified:['统一','Unified'],
       stage:['暂存','Stage'],unstage:['取消暂存','Unstage'],stageAll:['暂存全部','Stage all'],unstageAll:['全部取消暂存','Unstage all'],
       clean:['工作区干净','Working tree clean'],cleanHint:['没有待处理文件变更。你可以查看最近提交，或继续其他 Git 操作。','No pending file changes. Review recent commits or continue with another Git action.'],
+      defaultBranchName:['新仓库默认分支','Default branch for new repositories'],defaultBranchNameHelp:['只影响之后初始化的新仓库，不会修改现有仓库或当前分支。','Only affects repositories initialized later. Existing repositories and branches are unchanged.'],defaultBranchNamePlaceholder:['例如 main','e.g. main'],saveDefaultBranch:['保存默认分支','Save default branch'],defaultBranchSaved:['新仓库默认分支已保存。','Default branch saved for new repositories.'],
+      environmentDiagnostics:['Git 环境诊断','Git environment diagnostics'],environmentDiagnosticsHelp:['只读取本机 Git 与凭据管理器版本，不会修改配置或打开登录流程。','Reads local Git and credential manager versions without changing configuration or starting sign-in.'],runDiagnostics:['重新检查','Run diagnostics'],gitVersion:['Git 版本','Git version'],gcmVersion:['Git Credential Manager','Git Credential Manager'],available:['可用','Available'],unavailable:['不可用','Unavailable'],unknownVersion:['未检测到','Not detected'],platform:['系统平台','Platform'],
       commitTarget:['即将提交','About to commit'],commitTargetEmpty:['暂存文件后会显示在这里；未暂存改动不会包含在提交中。','Stage files to see them here. Unstaged changes will not be included.'],
       amendTargetHint:['修改上次提交时，Git 会把当前暂存内容一并写入新的提交。','Amending also includes currently staged changes in the replacement commit.'],
       mergeCommit:['完成合并提交','Complete merge commit'],commitMessageLabel:['提交说明','Commit message'],
@@ -319,7 +321,7 @@ window.__ModuleLoader__.load({
     function GeneralSettings({ctx}){
       const t=ctx.locale.bind('branchlightGit')
       const signature=readJSON(globalSignatureKey,{name:'',email:''})
-      const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:''})
+      const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null})
       const task=async fn=>{
         if(state.busy)return
         set({busy:true,error:'',notice:''})
@@ -333,9 +335,9 @@ window.__ModuleLoader__.load({
       }
       const reload=async()=>{
         const saved=readJSON(accountKey,[]),profiles=Array.isArray(saved)?saved.filter(profile=>validProfile(profile)):[]
-        const [github,signature]=await Promise.all([call({action:'githubAccounts'}),call({action:'globalIdentity'})])
+        const [github,signature,branch,environment]=await Promise.all([call({action:'githubAccounts'}),call({action:'globalIdentity'}),call({action:'defaultBranch'}),call({action:'environmentInfo'})])
         const activeProfile=profiles.some(profile=>profile.id===state.activeProfile)?state.activeProfile:''
-        set({profiles,accounts:github.accounts||[],available:github.available,activeProfile,signatureName:signature.name||'',signatureEmail:signature.email||''})
+        set({profiles,accounts:github.accounts||[],available:github.available,activeProfile,signatureName:signature.name||'',signatureEmail:signature.email||'',defaultBranch:branch.value||'',environment})
       }
       R.useEffect(()=>{void task(reload)},[])
       const providerHosts={github:'github.com',gitee:'gitee.com',gitlab:'gitlab.com',gitea:'gitea.com',bitbucket:'bitbucket.org',custom:''}
@@ -364,6 +366,12 @@ window.__ModuleLoader__.load({
         writeJSON(globalDefaultKey,'')
         set({activeProfile:'',notice:t('signatureSaved'),error:''})
       })
+      const saveDefaultBranch=()=>task(async()=>{
+        const value=state.defaultBranch.trim()
+        await call({action:'defaultBranchSave',value})
+        set({defaultBranch:value,notice:t('defaultBranchSaved'),error:''})
+      })
+      const diagnose=()=>task(async()=>set({environment:await call({action:'environmentInfo'})}))
       const removeProfile=profile=>{
         const profiles=state.profiles.filter(item=>item.id!==profile.id)
         writeJSON(accountKey,profiles)
@@ -387,13 +395,16 @@ window.__ModuleLoader__.load({
       return h('div',{className:'acgit',role:'region','aria-label':t('generalSettings')},h('style',null,css),h('div',{className:'content'},
         h('header',null,h('h1',null,t('generalSettings')),h('p',{className:'sub'},t('generalSubtitle'))),
         state.error&&h('div',{className:'notice bad',role:'alert'},state.error),state.notice&&h('div',{className:'notice ok',role:'status'},state.notice),
-        h('section',null,
-          h('strong',null,t('defaultAccount')),
+         h('section',null,
+           h('strong',null,t('defaultAccount')),
           h('p',{className:'sub'},t('defaultHelp')),
           !state.activeProfile&&h('p',{className:'sub'},t('noDefault')),
-          ...defaults,
-        ),
-        h('section',null,h('strong',null,t('globalSignature')),
+           ...defaults,
+         ),
+         h('section',null,h('strong',null,t('defaultBranchName')),h('p',{className:'sub'},t('defaultBranchNameHelp')),
+           h('input',{value:state.defaultBranch,placeholder:t('defaultBranchNamePlaceholder'),'aria-label':t('defaultBranchName'),disabled:state.busy,onChange:e=>set({defaultBranch:e.target.value,error:'',notice:''})}),
+           btn(t('saveDefaultBranch'),saveDefaultBranch,!state.defaultBranch.trim(),'active')),
+         h('section',null,h('strong',null,t('globalSignature')),
           field('signatureName','signatureName'),field('signatureEmail','signatureEmail'),
           btn(t('saveSignature'),saveSignature,false,'active')),
          h('section',null,h('strong',null,t('accountLoginMethods')),h('p',{className:'sub'},t('profileHelp')),
@@ -402,7 +413,7 @@ window.__ModuleLoader__.load({
             btn(t('githubLogout'),()=>logout(account),false,'bad'))),
           !state.available&&h('p',{className:'sub'},t('gcm')),
           h('div',{className:'row'},btn(t('addGithub'),login,!state.available,'active'),btn(t('addPlatform'),()=>set({adding:!state.adding,error:'',notice:''}),false,state.adding?'active':''))),
-         state.adding&&h('section',null,h('strong',null,t('addProfile')),
+          state.adding&&h('section',null,h('strong',null,t('addProfile')),
           h('div',{className:'row'},h('select',{value:state.provider,disabled:state.busy,'aria-label':t('profileProvider'),onChange:event=>{
             const provider=event.target.value,previous=providerHosts[state.provider]||'',next=providerHosts[provider]||''
             set({provider,host:!state.host||state.host===previous?next:state.host,error:'',notice:''})
@@ -410,8 +421,14 @@ window.__ModuleLoader__.load({
           field('username','profileUsername'),field('email','profileEmail'),field('host','profileHost'),
           h('input',{type:'password',value:state.token,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:state.busy,autoComplete:'new-password',onChange:event=>set({token:event.target.value,error:'',notice:''})}),
           h('p',{className:'sub'},t('tokenHint')),
-          h('div',{className:'row'},btn(t('addProfile'),saveProfile,!state.username.trim()||!state.email.trim()||!state.host.trim(),'active'),btn(t('cancel'),()=>set({adding:false,username:'',email:'',token:'',error:'',notice:''})))),
-      ))
+           h('div',{className:'row'},btn(t('addProfile'),saveProfile,!state.username.trim()||!state.email.trim()||!state.host.trim(),'active'),btn(t('cancel'),()=>set({adding:false,username:'',email:'',token:'',error:'',notice:''})))),
+         h('section',null,h('div',{className:'row'},h('strong',{className:'grow'},t('environmentDiagnostics')),btn(t('runDiagnostics'),diagnose,false,'active')),
+           h('p',{className:'sub'},t('environmentDiagnosticsHelp')),
+           state.environment&&h('div',{className:'accountCard'},
+             h('div',{className:'row'},h('strong',null,t('gitVersion')),h('span',{className:state.environment.git.available?'ok':'bad'},state.environment.git.available?t('available'):t('unavailable')),h('code',null,state.environment.git.version||t('unknownVersion'))),
+             h('div',{className:'row'},h('strong',null,t('gcmVersion')),h('span',{className:state.environment.credentialManager.available?'ok':'bad'},state.environment.credentialManager.available?t('available'):t('unavailable')),h('code',null,state.environment.credentialManager.version||t('unknownVersion'))),
+             h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
+       ))
     }
     function SessionWorkbench({ctx,sessionId,GitIcon}) {
       const t = ctx.locale.bind('branchlightGit')

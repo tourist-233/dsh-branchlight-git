@@ -20,6 +20,7 @@ test('identity command boundaries', async t => {
     queueMicrotask(() => {
       let output = '', code = 0
       if (args[0] === 'rev-parse') output = process.cwd()
+      if (args[0] === 'check-ref-format') output='main'
       if (args[0] === 'config') {
         if (args.includes('--get')) {
           output = config.get(args.at(-1)) || ''
@@ -89,4 +90,19 @@ test('identity command boundaries', async t => {
   for (const key of ['githubLogin','githubLogout','credentialManager','identity']) {
     await assert.rejects(action(key,{value:'alice'}),e=>!e.message.includes('private subprocess details'))
   }
+})
+
+test('default branch validation and environment diagnostics', async t => {
+  const calls=[]
+  const fake=t.mock.method(cp,'spawn',(exe,args,opts)=>{
+    calls.push({exe,args,opts})
+    const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough()
+    queueMicrotask(()=>{let output='';if(args[0]==='--version')output='git version 2.45.0';else if(args[0]==='credential-manager')output='GCM 2.6.0';else if(args[0]==='check-ref-format')output='main';child.stdout.end(output+'\n');child.emit('close',0)})
+    return child
+  })
+  syncBuiltinESMExports();t.after(()=>{fake.mock.restore();syncBuiltinESMExports()})
+  assert.deepEqual(await identity(process.cwd(),{action:'environmentInfo'}),{git:{available:true,version:'git version 2.45.0'},credentialManager:{available:true,version:'GCM 2.6.0'},platform:process.platform})
+  await assert.rejects(identity(process.cwd(),{action:'defaultBranchSave',value:'bad name'}))
+  assert.deepEqual(await identity(process.cwd(),{action:'defaultBranchSave',value:'main'}),{value:''})
+  assert.ok(calls.some(call=>call.args.includes('init.defaultBranch')))
 })

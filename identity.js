@@ -61,6 +61,21 @@ export async function identity(root, request, signal) {
   const { action, name, email, value } = request
   if (signal?.aborted) throw Error('操作已取消。')
   const system = join(process.env.SystemRoot || 'C:\\Windows','System32')
+  if(action==='environmentInfo'){
+    const run=(exe,args,optional=false)=>command(exe,args,system,signal,{read:true,optional})
+    const version=await run('git',['--version']).catch(()=> '')
+    const gcm=await run('git',['credential-manager','--version'],true).catch(()=> '')
+    return {git:{available:!!version,version:version||''},credentialManager:{available:!!gcm,version:gcm||''},platform:process.platform}
+  }
+  if(action==='defaultBranch'||action==='defaultBranchSave'){
+    const get=()=>command('git',['config','--global','--get','init.defaultBranch'],system,signal,{read:true,optional:true})
+    if(action==='defaultBranchSave'){
+      if(typeof value!=='string'||value.length>200||!value.trim()||value!==value.trim()||/\s|[\x00-\x1f\x7f~^:?*\\[\]]/.test(value))throw Error('请输入有效的默认分支名称。')
+      try{await command('git',['check-ref-format','--branch',value],system,signal,{read:true})}catch{throw Error('请输入有效的默认分支名称。')}
+      await command('git',['config','--global','init.defaultBranch',value],system,signal)
+    }
+    return {value:await get()}
+  }
   if(action==='globalIdentity'||action==='globalIdentitySave'){
     const globalName=request.name,globalEmail=request.email
     if(action==='globalIdentitySave'&&(!validName(globalName)||!validEmail(globalEmail)))throw Error('请填写有效的 Git 姓名与邮箱。')
