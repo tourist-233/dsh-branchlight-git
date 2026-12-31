@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {lstat, readdir, realpath} from 'node:fs/promises'
-import {isAbsolute, join, relative, resolve, sep} from 'node:path'
+import {lstat, readdir, realpath, readFile} from 'node:fs/promises'
+import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path'
 
 const exec = promisify(execFile)
 const invalid = () => Error('请选择工作区内的仓库目录，不支持链接或越界路径。')
@@ -52,7 +52,32 @@ async function git(cwd, args, signal, cloning = false) {
   }
 }
 
-async function checked(root, name, signal) {
+// Only a real linked checkout at the session root may use external metadata.
+// A gitfile alone is not authority: the primary repo must point back to it.
+export async function verifyLinkedRoot(dir, signal) {
+  signal?.throwIfAborted()
+  const marker = join(dir,'.git')
+  async function pointer(file) {
+    const stat = await lstat(file)
+    if (!stat.isFile() || stat.size > 32768 || relative(file,await realpath(file))) throw invalid()
+    const text = (await readFile(file,'utf8')).replace(/\r?\n$/,'')
+    if (!text || /[\r\n\0]/.test(text)) throw invalid()
+    return text
+  }
+  const line = await pointer(marker)
+  if (!line.startsWith('gitdir: ')) throw invalid()
+  const admin = resolve(dir,line.slice(8)), group = dirname(admin), common = dirname(group)
+  if (basename(group)!=='worktrees' || basename(common)!=='.git' || relative(dir,await realpath(dir))) throw invalid()
+  const main = dirname(common)
+  await directory(main,['.git','worktrees',basename(admin)])
+  if (relative(common,resolve(admin,await pointer(join(admin,'commondir')))) ||
+      relative(marker,resolve(admin,await pointer(join(admin,'gitdir'))))) throw invalid()
+  const paths = (await git(dir,['rev-parse','--path-format=absolute','--show-toplevel','--absolute-git-dir','--git-common-dir'],signal)).split(/\r?\n/)
+  if (paths.length!==3 || [dir,admin,common].some((path,i)=>relative(path,paths[i]))) throw invalid()
+  return main
+}
+
+async function checked(root, name, signal, allowLinked = false) {
   const dir = await directory(root, segments(name))
   const marker = await lstat(join(dir, '.git'))
   if (marker.isSymbolicLink() || !(marker.isDirectory() || marker.isFile())) throw invalid()
@@ -62,17 +87,21 @@ async function checked(root, name, signal) {
   if (paths.length !== 3 || relative(dir, paths[0])) throw invalid()
   for (const path of new Set(paths.slice(1))) {
     const rel = relative(root, resolve(dir, path))
-    if (!rel || isAbsolute(rel) || rel.startsWith('..'+sep) || rel === '..') throw invalid()
+    if (!rel || isAbsolute(rel) || rel.startsWith('..'+sep) || rel === '..') {
+      if (!allowLinked || name!=='.' || !marker.isFile()) throw invalid()
+      await verifyLinkedRoot(dir,signal)
+      return dir
+    }
     await directory(root, rel.split(sep))
   }
   return dir
 }
 
-export async function resolveRepo(cwd, repo) {
-  return checked(await workspace(cwd), repo)
+export async function resolveRepo(cwd, repo, allowLinked = false, signal) {
+  return checked(await workspace(cwd), repo, signal, allowLinked)
 }
 
-export async function repositories(cwd, signal) {
+export async function repositories(cwd, signal, allowLinked = false) {
   signal?.throwIfAborted()
   const root = await workspace(cwd)
   const children = (await readdir(root, {withFileTypes:true}))
@@ -82,7 +111,7 @@ export async function repositories(cwd, signal) {
   for (const name of ['.', ...children]) {
     signal?.throwIfAborted()
     try {
-      await checked(root, name, signal)
+      await checked(root, name, signal, allowLinked)
       result.push(name)
     } catch {
       signal?.throwIfAborted()

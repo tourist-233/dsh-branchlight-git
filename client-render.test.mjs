@@ -4,9 +4,18 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
 // A small synchronous hook runner catches render-time errors without a browser.
-function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false}={}){
+function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false,wtFull=true,wtReject={}}={}){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
-  const calls=[],opened=[],tabDefs=[]
+  const calls=[],opened=[],tabDefs=[],localeMaps={}
+  let wtRev=1
+  const wtState={workspace:'C:/sample',full:wtFull,snapshot:'wt-snapshot-1',createPrefix:'C:/sample.worktrees/',scanned:0,removedBranches:[],
+    trees:[
+      {id:'C:/sample',path:'C:/sample',branch:'main',head:'a'.repeat(40),main:true,current:true,locked:false,missing:false,dirty:false,bound:1,canSwitch:false,canRemove:false,canTransfer:false,removeReason:'当前仓库不可移除',transferReason:'当前仓库无需移交',bytes:0,partial:false,ahead:0},
+      {id:'C:/sample.worktrees/feature',path:'C:/sample.worktrees/feature',branch:'feature',head:'c'.repeat(40),main:false,current:false,locked:false,missing:false,dirty:false,bound:1,canSwitch:true,canRemove:true,canTransfer:true,removeReason:'',transferReason:'',bytes:0,partial:false,ahead:2},
+      {id:'C:/sample.worktrees/locked',path:'C:/sample.worktrees/locked',branch:'locked-branch',head:'d'.repeat(40),main:false,current:false,locked:true,missing:false,dirty:true,bound:2,canSwitch:false,canRemove:false,canTransfer:false,removeReason:'工作树已锁定',transferReason:'工作树有未提交改动',bytes:0,partial:false,ahead:0},
+    ]}
+  const wtResult=()=>({trees:wtState.trees.map(item=>({...item})),snapshot:wtState.snapshot,full:wtState.full,createPrefix:wtState.createPrefix})
+  const bumpWt=()=>{wtState.snapshot='wt-snapshot-'+(++wtRev)}
   const storage=new Map()
   storage.set('branchlight-git:accounts:v1',JSON.stringify([{id:'gitee:gitee.com:alice',provider:'gitee',username:'alice',email:'alice@example.invalid',host:'gitee.com'}]))
   storage.set('branchlight-git:remote-accounts:C:/sample',JSON.stringify({gitee:'gitee:gitee.com:alice'}))
@@ -55,8 +64,8 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       calls.push({...payload.request})
       const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','title','body','base','branch','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace'])
       if(Object.keys(payload.request).some(key=>!allowed.has(key)))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
-      if(action==='repositories')return {ok:true,value:{workspace:'C:/sample',repos:['.']}}
-      if(action==='status')return {ok:true,value:{...status,empty:payload.request.repo==='.'?status.empty:false}}
+      if(action==='repositories')return {ok:true,value:{workspace:wtState.workspace,repos:['.']}}
+      if(action==='status')return {ok:true,value:{...status,root:wtState.workspace,empty:payload.request.repo==='.'?status.empty:false}}
       if(action==='history'&&payload.request.mode==='graph'){
         if(payload.request.offset&&rejectMore)return {ok:false,error:{message:'historyChanged'}}
         return {ok:true,value:{rows:payload.request.offset?[commitRows.at(-1)]:commitRows,more:!payload.request.offset}}
@@ -110,6 +119,53 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       if(action==='checkDivergence')return {ok:true,value:{ahead:2,behind:3,hash:'d'.repeat(40)}}
       if(action==='push'&&rejectPush)return {ok:false,error:{message:'rejected (non-fast-forward)'}}
       if(['push','pushTag','commitPush','rebasePush'].includes(action))return {ok:true,value:true}
+      if(action.startsWith('wt')&&wtReject[action])return {ok:false,error:{message:wtReject[action]}}
+      if(action==='wtList')return {ok:true,value:wtResult()}
+      if(action==='wtScan'){
+        wtState.scanned++
+        const value=wtResult()
+        value.trees=value.trees.map(item=>({...item,bytes:item.main?0:item.locked?1234:item.path.length*100,partial:!!item.locked}))
+        return {ok:true,value}
+      }
+      if(action==='wtCreate'){
+        const name=payload.request.name
+        if(typeof name!=='string'||!/^[a-z][a-z0-9-]{0,47}$/.test(name))return {ok:false,error:{message:'invalid branch name'}}
+        const path=wtState.createPrefix+name
+        wtState.trees.push({id:path,path,branch:name,head:status.head,main:false,current:false,locked:false,missing:false,dirty:false,bound:0,canSwitch:true,canRemove:true,canTransfer:false,removeReason:'',transferReason:'没有领先主树的提交',bytes:0,partial:false,ahead:0})
+        bumpWt()
+        return {ok:true,value:{}}
+      }
+      if(action==='wtSwitch'){
+        const chosen=wtState.trees.find(item=>item.id===payload.request.value)
+        if(!chosen)return {ok:false,error:{message:'unknown worktree'}}
+        if(chosen.locked||chosen.missing)return {ok:false,error:{message:'worktree unavailable'}}
+        for(const item of wtState.trees){
+          item.current=item.id===chosen.id
+          item.canSwitch=wtState.full&&!item.current&&!item.missing
+          item.bound=item.id===chosen.id?(item.bound||0)+1:item.bound
+        }
+        wtState.workspace=chosen.path
+        Object.assign(status,{root:chosen.path,branch:chosen.branch,head:chosen.head})
+        bumpWt()
+        return {ok:true,value:{workspace:chosen.path}}
+      }
+      if(action==='wtTransfer'){
+        const chosen=wtState.trees.find(item=>item.id===payload.request.value)
+        if(!chosen)return {ok:false,error:{message:'unknown worktree'}}
+        const main=wtState.trees.find(item=>item.main)
+        if(main)main.head=chosen.head
+        Object.assign(chosen,{ahead:0,canTransfer:false,transferReason:'已与主树同步'})
+        bumpWt()
+        return {ok:true,value:{}}
+      }
+      if(action==='wtRemove'){
+        const index=wtState.trees.findIndex(item=>item.id===payload.request.value)
+        if(index<0)return {ok:false,error:{message:'unknown worktree'}}
+        const [chosen]=wtState.trees.splice(index,1)
+        wtState.removedBranches.push(chosen.branch)
+        bumpWt()
+        return {ok:true,value:{}}
+      }
       throw Error('Unexpected action '+action)
     }}},
     layout:{selectPanel(){}},
@@ -124,7 +180,7 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
   const registrations=[]
   plugin.apply({
     effect(fn){return fn()},
-    locale:{register(){return ()=>{}},bind:()=>(key,params)=>params?key+JSON.stringify(params):key,getLocale:()=>({active:'zh'})},
+    locale:{register(namespace,lang,map){if(map)localeMaps[lang]=map;return ()=>{}},bind:()=>(key,params)=>params?key+JSON.stringify(params):key,getLocale:()=>({active:'zh'})},
     connection:ctx.connection,
     sidebarRightTabs:{register(definition){tabDefs.push(definition);return ()=>{}}},
     sidebarRight:{openTab(kind){opened.push(kind)}},
@@ -132,7 +188,7 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
   })
   const main=registrations.find(entry=>entry.options.name==='main')
   const conversation=registrations.find(entry=>entry.options.name==='conversation.view')
-  return {render,get tree(){return tree},React,status,fileHistory,calls,opened,tabDefs,registrations,ctx,GeneralSettings:main.component,Conversation:conversation.component,
+  return {render,get tree(){return tree},React,status,fileHistory,calls,opened,tabDefs,registrations,ctx,localeMaps,wtState,wtReject,GeneralSettings:main.component,Conversation:conversation.component,
     renderNode(fn){renderTarget=fn;render()},
     renderMain(){renderTarget=()=>main.component({});render()},renderConversation(sessionId='local-session',pendingInteraction){
       renderTarget=()=>conversation.component({sessionId,useSessionStatus:select=>select(new Map([[sessionId,{pendingInteraction}]]))});render()}}
@@ -155,6 +211,8 @@ const buttonContaining=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node
 const field=(tree,placeholder)=>{let found;walk(tree,node=>{if(!found&&node.type==='input'&&node.props.placeholder===placeholder)found=node});return found}
 const inputByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='input'&&node.props['aria-label']===label)found=node});return found}
 const selectByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='select'&&node.props['aria-label']===label)found=node});return found}
+const ariaButton=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='button'&&node.props?.['aria-label']===label)found=node});return found}
+const cardOf=(tree,id)=>{let found;walk(tree,node=>{if(!found&&node.props?.['data-wt-id']===id)found=node});return found}
 const tick=()=>new Promise(resolve=>setTimeout(resolve,15))
 
 test('workbench renders status, side-by-side diff and file history without a hook error',async()=>{
@@ -608,4 +666,182 @@ test('AI drafts PR fields without creating a PR and creation requires confirmati
   assert.equal(created.base,'develop');assert.equal(created.mode,'ready');assert.equal(created.hash,'a'.repeat(40))
   assert(textOf(h.tree).includes('prCreated'))
   assert(h.calls.filter(call=>call.action==='prOverview').length>beforeOverview,'PR list refreshes after creation')
+})
+
+test('worktrees tab lists worktrees with state badges, protection reasons and full-access gating',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='wtList'),'entering the tab loads the worktree list')
+  const main=cardOf(h.tree,'C:/sample'),feature=cardOf(h.tree,'C:/sample.worktrees/feature'),locked=cardOf(h.tree,'C:/sample.worktrees/locked')
+  assert(main&&feature&&locked,'all worktree cards render')
+  assert(textOf(main).includes('wtCurrent')&&textOf(main).includes('wtBound{"count":1}'),'current repository and local session binding are shown')
+  assert(textOf(feature).includes('C:/sample.worktrees/feature')&&textOf(feature).includes('wtBound{"count":1}'))
+  assert(textOf(locked).includes('wtLocked')&&textOf(locked).includes('wtDirty')&&textOf(locked).includes('wtBound{"count":2}'),'locked, dirty and multi-session bindings are visible')
+  assert(!textOf(feature).includes('wtPartial')&&!textOf(locked).includes('wtPartial'),'wtList results without a scan are not misreported as partial')
+  assert(textOf(locked).includes('wtBlocked工作树已锁定')&&textOf(locked).includes('wtBlocked工作树有未提交改动'),'protection reasons from wtList are shown')
+  assert(textOf(feature).includes('wtAhead{"count":2}'),'ahead count is shown')
+  assert.equal(ariaButton(h.tree,'wtSwitch · feature').props.disabled,false)
+  assert.equal(ariaButton(h.tree,'wtTransfer · feature').props.disabled,false)
+  assert.equal(ariaButton(h.tree,'wtRemove · feature').props.disabled,false)
+  assert.equal(ariaButton(h.tree,'wtSwitch · main').props.disabled,true,'current worktree cannot be re-switched')
+  assert.equal(ariaButton(h.tree,'wtSwitch · locked-branch').props.disabled,true,'locked worktree cannot be switched')
+  assert.equal(ariaButton(h.tree,'wtTransfer · locked-branch').props.disabled,true,'blocked transfer is disabled')
+  assert.equal(ariaButton(h.tree,'wtRemove · locked-branch').props.disabled,true,'blocked removal is disabled')
+  await button(h.tree,'wtScan').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='wtScan')&&h.wtState.scanned===1,'scan workspace calls wtScan for full access')
+  const scannedLocked=cardOf(h.tree,'C:/sample.worktrees/locked')
+  assert(textOf(scannedLocked).includes('wtPartial')&&/1[,.]21 KiB/.test(textOf(scannedLocked)),'scan results show measured size and partial measurement')
+  assert(textOf(cardOf(h.tree,'C:/sample')).includes('0 B')&&textOf(h.tree).includes('wtSize'))
+  assert(!textOf(cardOf(h.tree,'C:/sample.worktrees/feature')).includes('wtPartial'),'complete scan results carry no partial badge')
+
+  const limited=harness({wtFull:false});limited.renderConversation('local-session');await tick()
+  await button(limited.tree,'worktrees').props.onClick();await tick()
+  assert(textOf(limited.tree).includes('wtListOnly'),'limited access explains list-only mode')
+  for(const label of ['wtSwitch · feature','wtTransfer · feature','wtRemove · feature']){
+    const node=ariaButton(limited.tree,label)
+    assert(node&&node.props.disabled,label+' is disabled without full access')
+  }
+  assert(button(limited.tree,'wtCreate').props.disabled)
+  assert.equal(inputByLabel(limited.tree,'wtName').props.disabled,true)
+  assert.equal(button(limited.tree,'wtScan').props.disabled,true,'scanning is not offered without full access')
+  assert(!limited.calls.some(call=>['wtCreate','wtSwitch','wtRemove','wtTransfer','wtScan'].includes(call.action)))
+})
+
+test('creating a worktree validates the lowercase name, previews the derived path and confirms with the wtList snapshot',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  assert.equal(button(h.tree,'wtCreate').props.disabled,true)
+  const nameInput=()=>inputByLabel(h.tree,'wtName')
+  nameInput().props.onChange({target:{value:'Feature_1'}})
+  assert(textOf(h.tree).includes('wtNameInvalid')&&button(h.tree,'wtCreate').props.disabled)
+  nameInput().props.onChange({target:{value:'a'.repeat(49)}})
+  assert(textOf(h.tree).includes('wtNameInvalid'),'names longer than 48 characters are rejected')
+  nameInput().props.onChange({target:{value:'feature-login'}})
+  assert(!textOf(h.tree).includes('wtNameInvalid'))
+  assert(textOf(h.tree).includes('C:/sample.worktrees/feature-login'),'derived path preview combines createPrefix and name')
+  assert(textOf(h.tree).includes('wtCreateHint'))
+  await button(h.tree,'wtCreate').props.onClick()
+  assert(textOf(h.tree).includes('wtCreateHint'),'confirmation explains HEAD-based creation without switching')
+  assert(!h.calls.some(call=>call.action==='wtCreate'),'creation waits for confirmation')
+  const before=h.calls.length
+  await button(h.tree,'confirm · wtCreate').props.onClick();await tick()
+  const created=h.calls.find(call=>call.action==='wtCreate')
+  assert.equal(created.name,'feature-login');assert.equal(created.snapshot,'wt-snapshot-1','snapshot comes from wtList, not git status')
+  assert.notEqual(created.snapshot,h.status.snapshot)
+  assert(h.calls.slice(before).some(call=>call.action==='wtList'),'worktree list reloads after creation')
+  assert(cardOf(h.tree,'C:/sample.worktrees/feature-login'),'new worktree appears after reload')
+  assert(textOf(h.tree).includes('wtCreateDone'))
+  assert.equal(inputByLabel(h.tree,'wtName').props.value,'','name resets after successful creation')
+})
+
+test('switching worktrees is idle-only, confirms the session directory change, then reselects root and resets state',async()=>{
+  const h=harness();h.renderConversation('local-session',{});await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  assert(textOf(h.tree).includes('wtSwitchIdle'))
+  assert.equal(ariaButton(h.tree,'wtSwitch · feature').props.disabled,true,'switching is disabled while an interaction is pending')
+  h.renderConversation('local-session');await tick()
+  const switchButton=ariaButton(h.tree,'wtSwitch · feature')
+  assert.equal(switchButton.props.disabled,false,'switching becomes available once the session is idle')
+  await switchButton.props.onClick()
+  assert(textOf(h.tree).includes('wtSwitchHint')&&textOf(h.tree).includes('main → feature'),'confirmation shows the target and the directory-change hint')
+  assert(!h.calls.some(call=>call.action==='wtSwitch'),'switching waits for confirmation')
+  await button(h.tree,'cancel').props.onClick();await tick()
+  assert(!h.calls.some(call=>call.action==='wtSwitch'),'cancel keeps the current worktree')
+  await ariaButton(h.tree,'wtSwitch · feature').props.onClick()
+  const before=h.calls.length
+  await button(h.tree,'confirm · wtSwitch').props.onClick();await tick()
+  const switched=h.calls.slice(before).find(call=>call.action==='wtSwitch')
+  assert(switched,'switch is sent only after confirmation')
+  assert.equal(switched.value,'C:/sample.worktrees/feature');assert.equal(switched.snapshot,'wt-snapshot-1')
+  const tail=h.calls.slice(before)
+  const repos=tail.find(call=>call.action==='repositories'),statusCall=tail.find(call=>call.action==='status')
+  assert(repos&&statusCall,'repositories and status are refetched after switching')
+  assert(tail.indexOf(switched)<tail.indexOf(repos)&&tail.indexOf(repos)<tail.indexOf(statusCall),'repositories resolves before status after switching')
+  assert.equal(statusCall.repo,'.','root repository is selected in the switched workspace')
+  assert.equal(statusCall.workspace,'C:/sample.worktrees/feature')
+  assert(textOf(h.tree).includes('wtSwitchDone'),'switch completion is reported')
+  assert.equal(h.wtState.workspace,'C:/sample.worktrees/feature')
+  assert.equal(h.status.branch,'feature')
+  assert(!button(h.tree,'wtScan'),'workbench returns to the status view after resetting state')
+  assert.equal(button(h.tree,'status').props['aria-current'],'page')
+  assert(textOf(h.tree).includes('feature'),'header shows the new branch')
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  assert(textOf(cardOf(h.tree,'C:/sample')).includes('wtMain'))
+  await ariaButton(h.tree,'wtTransfer · feature').props.onClick()
+  assert(textOf(h.tree).includes('feature → main')&&textOf(h.tree).includes('wtDestination · aaaaaaaa · C:/sample'))
+})
+
+test('transferring committed work fast-forwards the main tree after confirmation and surfaces host refusals',async()=>{
+  const h=harness({wtReject:{wtTransfer:'主树有未提交改动，无法快进'}});h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  await ariaButton(h.tree,'wtTransfer · feature').props.onClick()
+  const confirm=textOf(h.tree)
+  assert(confirm.includes('wtTransferHint')&&confirm.includes('feature → main'),'confirmation shows the source, main target and fast-forward-only hint')
+  assert(!h.calls.some(call=>call.action==='wtTransfer'))
+  await button(h.tree,'confirm · wtTransfer').props.onClick();await tick()
+  const failed=h.calls.filter(call=>call.action==='wtTransfer').at(-1)
+  assert.equal(failed.value,'C:/sample.worktrees/feature');assert.equal(failed.snapshot,'wt-snapshot-1')
+  assert.equal(h.calls.at(-1).action,'wtList','reload the worktree snapshot after refusal')
+  assert(textOf(h.tree).includes('主树有未提交改动，无法快进'),'host refusal is shown to the user')
+  assert(!button(h.tree,'confirm · wtTransfer'),'confirmation closes after the refused request')
+  assert(cardOf(h.tree,'C:/sample.worktrees/feature'),'worktree list stays visible after failure')
+  delete h.wtReject.wtTransfer
+  await ariaButton(h.tree,'wtTransfer · feature').props.onClick()
+  const before=h.calls.length
+  await button(h.tree,'confirm · wtTransfer').props.onClick();await tick()
+  assert(h.calls.slice(before).some(call=>call.action==='wtList'),'worktree list reloads after transfer')
+  assert(textOf(h.tree).includes('wtTransferDone'))
+  const feature=cardOf(h.tree,'C:/sample.worktrees/feature')
+  assert(textOf(feature).includes('已与主树同步'),'updated transfer availability is rendered')
+  assert.equal(ariaButton(h.tree,'wtTransfer · feature').props.disabled,true)
+})
+
+test('removing a worktree requires typing the branch name and keeps the branch',async()=>{
+  const h=harness();h.wtState.trees.push({id:'C:/sample.worktrees/detached',path:'C:/sample.worktrees/detached',branch:'',head:'e'.repeat(40),main:false,current:false,locked:false,missing:false,dirty:false,bound:0,canSwitch:true,canRemove:true,canTransfer:false,removeReason:'',transferReason:'',bytes:0,partial:false,ahead:0})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  const hint=h.localeMaps.zh.wtRemoveHint
+  assert(hint.includes('保留分支')&&hint.includes('本机已加载的会话')&&hint.includes('已关闭会话和终端'),'removal hint keeps the branch and limits the bound count to loaded sessions')
+  const detached=cardOf(h.tree,'C:/sample.worktrees/detached')
+  assert(detached&&textOf(detached).includes('wtDetached'),'detached HEAD worktrees render with a readable fallback name')
+  await ariaButton(h.tree,'wtRemove · feature').props.onClick()
+  const confirm=textOf(h.tree)
+  assert(confirm.includes('wtRemoveHint')&&confirm.includes('wtRemoveKeeps'),'removal confirmation explains branch retention')
+  assert.equal(button(h.tree,'confirm · wtRemove').props.disabled,true,'confirmation requires typing the branch name')
+  field(h.tree,'type').props.onChange({target:{value:'featurex'}})
+  assert.equal(button(h.tree,'confirm · wtRemove').props.disabled,true,'a wrong branch name keeps confirmation blocked')
+  field(h.tree,'type').props.onChange({target:{value:'feature'}})
+  assert.equal(button(h.tree,'confirm · wtRemove').props.disabled,false)
+  assert(!h.calls.some(call=>call.action==='wtRemove'))
+  await button(h.tree,'confirm · wtRemove').props.onClick();await tick()
+  const removed=h.calls.find(call=>call.action==='wtRemove')
+  assert.equal(removed.value,'C:/sample.worktrees/feature');assert.equal(removed.snapshot,'wt-snapshot-1')
+  assert.deepEqual(h.wtState.removedBranches,['feature'],'only the worktree removal is requested; the branch stays')
+  assert(!cardOf(h.tree,'C:/sample.worktrees/feature'))
+  assert(textOf(h.tree).includes('wtRemoveDone'))
+  assert(h.calls.some(call=>call.action==='wtList'&&call.snapshot===undefined))
+  await ariaButton(h.tree,'wtRemove · wtDetached').props.onClick()
+  assert(textOf(h.tree).includes('eeeeeeee'),'detached worktrees use the short HEAD as the typed confirmation token')
+  field(h.tree,'type').props.onChange({target:{value:'eeeeeeee'}})
+  assert.equal(button(h.tree,'confirm · wtRemove').props.disabled,false)
+  await button(h.tree,'cancel').props.onClick();await tick()
+})
+
+test('worktree labels ship in both Chinese and English',()=>{
+  const h=harness()
+  for(const lang of ['zh','en']){
+    const map=h.localeMaps[lang]
+    assert(map,'locale map registered for '+lang)
+    for(const key of ['worktrees','wtTitle','wtHint','wtListOnly','wtScan','wtScanNote','wtReload','wtNone','wtCurrent','wtBound','wtLocked','wtMissing','wtDirty','wtPartial','wtDetached','wtAhead','wtBlocked','wtFullRequired','wtCreateTitle','wtName','wtNamePlaceholder','wtNameRule','wtNameInvalid','wtCreatePath','wtCreateHint','wtCreate','wtCreateDone','wtSwitch','wtSwitchDone','wtSwitchHint','wtSwitchIdle','wtNoSwitchReason','wtTransfer','wtTransferDone','wtTransferHint','wtRemove','wtRemoveDone','wtRemoveHint','wtRemoveKeeps']){
+      assert(typeof map[key]==='string'&&map[key].length>0,lang+' '+key)
+    }
+  }
+  assert.equal(h.localeMaps.zh.worktrees,'工作树');assert.equal(h.localeMaps.en.worktrees,'Worktrees')
+  assert(h.localeMaps.zh.wtSwitchHint.includes('目标工作树的根目录')&&h.localeMaps.zh.wtSwitchHint.includes('子仓库'))
+  assert(h.localeMaps.en.wtSwitchHint.includes('target worktree root')&&h.localeMaps.en.wtSwitchHint.includes('sub-repository'))
+  assert(h.localeMaps.zh.wtRemoveHint.includes('已关闭会话和终端')&&h.localeMaps.en.wtRemoveHint.includes('closed sessions and terminals'))
+  assert(h.localeMaps.zh.wtRemoveHint.includes('保留分支')&&h.localeMaps.en.wtRemoveHint.includes('keeps the branch'))
+  assert(h.localeMaps.zh.wtScanNote.includes('已登记')&&h.localeMaps.zh.wtScanNote.includes('符号链接')&&h.localeMaps.zh.wtScanNote.includes('不会发现未登记目录'))
+  assert(h.localeMaps.en.wtScanNote.includes('registered')&&h.localeMaps.en.wtScanNote.includes('symlinks')&&h.localeMaps.en.wtScanNote.includes('does not discover unregistered'))
+  assert(h.localeMaps.zh.wtBound.includes('{count}')&&h.localeMaps.en.wtBound.includes('{count}'))
 })

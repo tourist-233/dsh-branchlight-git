@@ -4,14 +4,17 @@ import { identity } from './identity.js'
 import { draft } from './draft.js'
 import { lastTurnChanges, lastTurnDiff } from './lastturn.js'
 import { collab, COLLAB_ACTIONS } from './collab.js'
+import { worktrees } from './worktrees.js'
 import { realpath, lstat } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
-import { join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const inject = ['connection', 'webServer', 'sessions', 'workingDirectory', 'sandboxPolicy', 'tools','agents','llm']
 
 const endpoint = 'branchlight-git/operate'
-const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList','branchDiff','lastTurnChanges','lastTurnDiff']
+const treeReads = ['wtList','wtScan']
+const treeWrites = ['wtCreate','wtSwitch','wtRemove','wtTransfer']
+const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList','branchDiff','lastTurnChanges','lastTurnDiff',...treeReads]
 const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager','accountStore']
 const sessionAccount = ['identity','identitySave']
 const globalAccount = ['githubAccounts','githubLogin','githubLogout','credentialManager','accountStore','globalIdentity','globalIdentitySave','environmentInfo','defaultBranch','defaultBranchSave']
@@ -32,10 +35,42 @@ async function editFile(root,path) {
   })
 }
 
+function treeContext(ctx,session,cwd,signal,full,action) {
+  // A session rooted below a checkout also keeps that checkout in use.
+  const occupants = path => ctx.sessions.list().filter(other=>{
+    if (ctx.workingDirectory.host(other)) return false
+    const rel=relative(path,ctx.workingDirectory.get(other))
+    return !isAbsolute(rel) && rel!=='..' && !rel.startsWith('..'+sep)
+  })
+  function guard(...paths) {
+    signal.throwIfAborted()
+    const policy=ctx.sandboxPolicy.resolve({session})
+    if (ctx.sessions.get(session.id)!==session || ctx.workingDirectory.host(session) ||
+        ctx.workingDirectory.get(session)!==cwd || policy.workspaceRoot!==cwd ||
+        policy.mode!==(full?'danger-full-access':'workspace-write')) throw Error('会话目录或权限已更改，请重新打开工作台。')
+    for (const path of paths) {
+      const active=occupants(path)
+      if (action==='wtRemove' && active.length) throw Error('仍有会话使用此工作树，请先切走。')
+      if (action==='wtTransfer' && active.some(s=>ctx.agents.get(s.id)?.status==='running'))
+        throw Error('移交涉及的工作树中仍有会话正在运行，请稍后重试。')
+    }
+  }
+  function switchTo(path) {
+    guard()
+    const agent=ctx.agents.get(session.id)
+    if (!agent || agent.session!==session || session.header?.origin==='subagent') throw Error('请先打开对应的本地会话。')
+    // Reserve the idle interval rather than just sampling status before an await.
+    try {
+      return agent.runMaintenance(stop=>ctx.workingDirectory.set(agent,path,AbortSignal.any([signal,stop])))
+    } catch { throw Error('会话正在运行或维护中，请等本轮结束后再切换。') }
+  }
+  return {signal,full,guard,bound:path=>occupants(path).length,switchTo}
+}
+
 async function run(ctx, sessionId, request, signal, fromUI) {
   if (!request || typeof request !== 'object' || Array.isArray(request) ||
       Object.keys(request).some(key => !fields.includes(key)) ||
-       !(reads.includes(request.action) || (fromUI && ([...writes,...account,...globalAccount,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
+       !(reads.includes(request.action) || (fromUI && ([...writes,...treeWrites,...account,...globalAccount,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
       [request.staged,request.includeUntracked,request.ignoreWhitespace].some(v=>v!==undefined && typeof v!=='boolean') ||
       [request.offset,request.limit,request.hunk,request.turn].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
       strings.some(k=>request[k] !== undefined && (typeof request[k] !== 'string' || request[k].length > (k==='body'?65536:32768) || request[k].includes('\0')))) {
@@ -56,13 +91,19 @@ async function run(ctx, sessionId, request, signal, fromUI) {
   const {action,repo='.'}=request
   if(action==='lastTurnChanges')return lastTurnChanges(ctx,sessionId,request,signal)
   if(action==='lastTurnDiff')return lastTurnDiff(ctx,sessionId,request,signal)
-  if (action==='repositories') return {workspace:cwd,repos:await repositories(cwd,signal)}
+  const full = policy.mode==='danger-full-access'
+  if (action==='repositories') return {workspace:cwd,repos:await repositories(cwd,signal,full)}
   if (fromUI && request.workspace!==cwd) throw Error('工作目录已更改，请重新打开工作台。')
   if (action==='clone') return clone(cwd,request.value,request.name,signal)
   if (action==='init' && repo!=='.') throw Error('Initialize the workspace root only')
   if (action==='init') return operate(cwd,request,signal)
   const plain=repo==='.' && ['status','init'].includes(action) && !(await lstat(join(cwd,'.git')).catch(e=>{if(e.code!=='ENOENT')throw e;return null}))
-  const root=plain ? await realpath(cwd) : await resolveRepo(cwd,repo)
+  const root=plain ? await realpath(cwd) : await resolveRepo(cwd,repo,full,signal)
+  if (treeReads.includes(action) || treeWrites.includes(action)) {
+    if (!full && action!=='wtList') throw Error('跨工作树操作需要完全访问权限。')
+    if (treeWrites.includes(action) && !request.snapshot) throw Error('请先刷新工作树列表。')
+    return worktrees(root,request,treeContext(ctx,session,cwd,signal,full,action))
+  }
   if (sessionAccount.includes(action)) return identity(root,request,signal)
   if (action==='edit') return editFile(root,request.path)
   if (COLLAB_ACTIONS.includes(action)) return collab(ctx,{root,request,session,signal})

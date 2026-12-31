@@ -6,6 +6,13 @@ import {createHash} from 'node:crypto'
 
 const exec = promisify(execFile)
 const locks = new Set()
+// Worktree writes touch multiple canonical roots, sometimes including a new path.
+export async function withGitLocks(paths,fn) {
+  const roots = new Set(paths)
+  for (const root of roots) if (locks.has(root)) throw Error('Git busy')
+  for (const root of roots) locks.add(root)
+  try { return await fn() } finally { for (const root of roots) locks.delete(root) }
+}
 const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo','remoteList','branchDiff'])
 const guarded = new Set(['checkDivergence','rebasePush','remoteSave','remoteRemove','pushTag','amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)

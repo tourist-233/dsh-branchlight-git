@@ -97,8 +97,56 @@ window.__ModuleLoader__.load({
       sessionTabCount:['Git · {count}','Git · {count}'],
       pr:['PR','PR'],prHeadline:['Pull Request 与 CI','Pull Requests & CI'],prRemote:['远程仓库','Remote'],prThisBranch:['当前分支','This branch'],prAllOpen:['全部打开','All open'],prCurrent:['当前分支','Current branch'],prTarget:['目标分支','Base branch'],prTitleField:['PR 标题','PR title'],prTitlePlaceholder:['一句话说明这次改动','Summarize this change'],prBodyField:['PR 描述','PR description'],prBodyPlaceholder:['补充背景、改动内容和验证方式','Add context, changes and validation notes'],prDraftMode:['创建为草稿','Create as draft'],prCreateHint:['创建前请确认当前分支已推送到所选远程；这里只创建 PR / MR，不会自动推送本地提交。','Push the current branch to the selected remote first. This creates the PR/MR only; it does not push local commits.'],prCreateConfirmHint:['此操作会在远程平台创建记录；请确认目标分支、标题和描述。若结果不明，请先刷新列表再重试。','This creates a remote record. Check the destination, title and description. If the result is unclear, refresh the list before retrying.'],prAiDraft:['AI 生成标题与描述','AI draft title & description'],prAiDraftPrivacy:['仅发送已推送到远程的已提交分支内容，不读取工作区或未跟踪文件。确认后会向当前会话使用的模型发送：平台与仓库名称、源/目标分支名、最多 30 条提交摘要、筛选后的差异（最多约 12,000 字符）和过滤后的变更统计。自动脱敏可能遗漏敏感信息；结果会替换当前标题和描述，不会自动创建 PR。','Only committed branch content already pushed to the remote is included; uncommitted or untracked files are not read. After confirmation the current session model receives platform and repository names, source/base branch names, up to 30 commit summaries, a filtered diff (about 12,000 characters max) and filtered change statistics. Filtering may miss secrets; the result replaces the current title and description and never creates the PR.'],prCreate:['创建 PR','Create PR'],prDraft:['发送给 AI 并生成标题与描述','Send to AI & generate title and description'],ciAnalyze:['发送给 AI 并分析失败原因','Send to AI & analyze failure'],prCreated:['PR 已创建','PR created'],prDraftGenerated:['标题和描述已生成，请检查后再创建。','Title and description generated. Review them before creating.'],prNoBase:['请选择目标分支。','Select a base branch.'],prNeedTitle:['请填写 PR 标题。','Enter a PR title.'],prNoPrs:['没有找到相关的 Pull Request / Merge Request。','No matching Pull Request / Merge Request found.'],prNoRemote:['尚未配置远程仓库，请先在远程仓库管理中添加远程并绑定账号。','No remote configured. Add a remote and bind an account under Remotes first.'],prMoreNote:['仅显示最近 10 条 PR / MR；更多请到平台查看。','Showing the latest 10 PRs/MRs; open the platform for more.'],mrCreate:['创建 MR','Create MR'],mrTitleField:['MR 标题','MR title'],mrBodyField:['MR 描述','MR description'],mrAiDraft:['AI 生成 MR 标题与描述','AI draft MR title & description'],prOpenLink:['在平台打开 ↗','Open on platform ↗'],prChecksCount:['检查 · {count}','Checks · {count}'],prChecksSuccess:['CI 通过','CI passed'],prChecksFailure:['CI 失败','CI failed'],prChecksPending:['CI 进行中','CI pending'],prChecksNone:['无 CI 检查','No CI checks'],prChecksUnknown:['CI 状态未知','CI status unknown'],prChecksUnsupported:['Gitee 暂不支持读取 CI 检查状态','CI checks are not available for Gitee'],prChecksError:['CI 状态读取失败：','Could not read CI checks: '],prMergeStatus:['合并状态','Merge status'],prDraftBadge:['草稿','Draft'],prStateOpen:['打开','Open'],prStateClosed:['已关闭','Closed'],prStateMerged:['已合并','Merged'],prCheckSuccess:['通过','Passed'],prCheckFailure:['失败','Failed'],prCheckPending:['进行中','Pending'],prCheckCancelled:['已取消','Cancelled'],prCheckSkipped:['已跳过','Skipped'],prCheckNeutral:['中性','Neutral'],prCheckUnknown:['未知','Unknown'],prAiAnalyze:['AI 分析失败原因','AI analyze failure'],prAnalysisFor:['AI 构建失败分析','AI CI failure analysis'],prCiPrivacy:['仅读取该 PR / MR 的失败检查，不读取其他会话或文件。确认后会向当前会话使用的模型发送：平台、仓库路径、源/目标分支名、PR/MR 编号与标题、失败检查名称与链接，以及注解或日志摘要（GitHub 最多 5 个失败项、每项 30 条注解和约 8KB 输出；GitLab 最多 3 个失败 job、每个日志原始读取上限 32KB；清洗后合计约 24KB）。自动脱敏可能遗漏敏感信息；结果只在本页显示，不会修改代码或发布评论。','Only failed checks of this PR/MR are read; other sessions and files are not read. After confirmation the current session model receives platform, repository path, source/base branch names, PR/MR number and title, failed check names/URLs, and annotation or log excerpts (GitHub up to 5 failed checks, 30 annotations each and about 8KB output; GitLab up to 3 failed jobs with a 32KB raw trace limit each; about 24KB sanitized total). Filtering may miss secrets; the result is shown here only and never edits code or posts comments.'],prChars:['{count} 字符','{count} chars'],prChecksList:['查看检查详情','View checks'],prCopyAnalysis:['复制分析','Copy analysis'],prAllowFailure:['允许失败','Allowed to fail'],
       reviewTitle:['Git 审查','Git review'],reviewButton:['审查','Review'],reviewGuide:['与聊天并排查看当前会话的改动和代码差异。','Review this session’s Git changes and diffs alongside chat.'],reviewFilesHint:['选择文件查看差异','Select a file to view its diff'],reviewNoChanges:['当前没有未提交改动。','No uncommitted changes.'],reviewHint:['与聊天并排显示；当前仓库：','Shown beside chat; current repository:'],reviewEmptyHelp:['请切换到会话顶部的 Git 标签页初始化仓库。','Switch to the Git tab above the conversation to initialize this repository.'],
-      ai:['AI 上一轮','Last AI turn'],aiTurnLabel:['AI 回合','AI turn'],aiTruncated:['已截断','Truncated'],aiWorkspaceSource:['工作区净变化：本轮开始到结束；可能包含你同时进行的手工或终端改动。','Workspace net changes from turn start to end; may include your own concurrent edits or shell changes.'],aiToolsSource:['工作区快照不可用；以下为工具记录中的修改前后片段，不是完整文件差异。','Workspace snapshot unavailable. These are before/after excerpts from tool records, not a complete file diff.'],aiBefore:['修改前片段','Before excerpt'],aiAfter:['修改后片段','After excerpt'],aiShowing:['仅显示 {shown} / {total} 个文件','Showing {shown} of {total} files'],aiNoTurn:['还没有可查看的 AI 回合。','No AI turn is available yet.'],aiNoEdits:['上一轮没有记录到文件修改。','No file changes were recorded in the last turn.'],aiRunning:['本轮仍在进行，修改可能继续变化。','This turn is still running; changes may continue.'],aiCoarse:['差异较长，已按整段替换显示。','Large diff displayed as a coarse replacement.'],aiBinary:['二进制文件无法显示文本差异。','Binary file; text diff is unavailable.'],aiOversized:['文件过大，无法显示差异。','File is too large to display a diff.'],aiSnapshotLost:['上一轮的工作区快照已不可用；没有可读取的 AI 编辑记录，不会用当前 Git 差异代替。','The workspace snapshot for the last turn is unavailable and no AI edit records could be read; current Git diff is not substituted.'],aiStatusCompleted:['已完成','Completed'],aiStatusRunning:['进行中','Running'],aiStatusError:['失败','Error'],aiStatusAborted:['已中止','Stopped'],aiStatusMaxTokens:['达到输出上限','Max tokens'],aiStatusInterrupted:['已中断','Interrupted'],aiStatusBlocked:['已阻止','Blocked'],aiStatusForked:['已分叉','Forked'],aiStatusUnknown:['状态未知','Unknown'],compareMergeBase:['分叉点','Branch point']
+      ai:['AI 上一轮','Last AI turn'],aiTurnLabel:['AI 回合','AI turn'],aiTruncated:['已截断','Truncated'],aiWorkspaceSource:['工作区净变化：本轮开始到结束；可能包含你同时进行的手工或终端改动。','Workspace net changes from turn start to end; may include your own concurrent edits or shell changes.'],aiToolsSource:['工作区快照不可用；以下为工具记录中的修改前后片段，不是完整文件差异。','Workspace snapshot unavailable. These are before/after excerpts from tool records, not a complete file diff.'],aiBefore:['修改前片段','Before excerpt'],aiAfter:['修改后片段','After excerpt'],aiShowing:['仅显示 {shown} / {total} 个文件','Showing {shown} of {total} files'],aiNoTurn:['还没有可查看的 AI 回合。','No AI turn is available yet.'],aiNoEdits:['上一轮没有记录到文件修改。','No file changes were recorded in the last turn.'],aiRunning:['本轮仍在进行，修改可能继续变化。','This turn is still running; changes may continue.'],aiCoarse:['差异较长，已按整段替换显示。','Large diff displayed as a coarse replacement.'],aiBinary:['二进制文件无法显示文本差异。','Binary file; text diff is unavailable.'],aiOversized:['文件过大，无法显示差异。','File is too large to display a diff.'],aiSnapshotLost:['上一轮的工作区快照已不可用；没有可读取的 AI 编辑记录，不会用当前 Git 差异代替。','The workspace snapshot for the last turn is unavailable and no AI edit records could be read; current Git diff is not substituted.'],aiStatusCompleted:['已完成','Completed'],aiStatusRunning:['进行中','Running'],aiStatusError:['失败','Error'],aiStatusAborted:['已中止','Stopped'],aiStatusMaxTokens:['达到输出上限','Max tokens'],aiStatusInterrupted:['已中断','Interrupted'],aiStatusBlocked:['已阻止','Blocked'],aiStatusForked:['已分叉','Forked'],aiStatusUnknown:['状态未知','Unknown'],compareMergeBase:['分叉点','Branch point'],
+      worktrees:['工作树','Worktrees'],wtTitle:['工作树','Worktrees'],
+      wtMain:['主工作树','Main worktree'],wtSource:['来源','Source'],wtDestination:['目标','Destination'],wtSize:['已统计','Measured'],
+      wtReasonMain:['不能移除主工作树。','The main worktree cannot be removed.'],
+      wtReasonCurrent:['不能移除当前会话所在的工作树。','Switch away before removing this worktree.'],
+      wtReasonMissing:['工作树目录缺失或无效。','The worktree directory is missing or invalid.'],
+      wtReasonLocked:['工作树已锁定，不能移除。','Unlock the worktree before removal.'],
+      wtReasonOccupied:['仍有会话绑定到此工作树。','A session is still using this worktree.'],
+      wtReasonDetached:['分离头指针的工作树不能移除。','Cannot remove a detached checkout.'],
+      wtReasonHead:['工作树没有有效提交，不能移除。','Cannot remove a checkout without a valid commit.'],
+      wtReasonBusy:['工作树有未完成的 Git 操作。','A Git operation is in progress.'],
+      wtReasonChanges:['工作树有未提交的改动或未跟踪文件。','Uncommitted changes or untracked files remain.'],
+      wtReasonIgnored:['工作树包含被忽略的文件。','Ignored files remain in this worktree.'],
+      wtReasonMainTransfer:['主工作树无需移交。','This is the destination worktree.'],
+      wtReasonSourceDirty:['源工作树有未提交的改动。','The source worktree has uncommitted changes.'],
+      wtReasonSourceBusy:['源工作树有未完成的 Git 操作。','A Git operation is in progress at the source.'],
+      wtReasonUnavailable:['主工作树不可用。','The main worktree is unavailable.'],
+      wtReasonMainDirty:['主工作树有未提交的改动。','The main worktree has uncommitted changes.'],
+      wtReasonMainBusy:['主工作树有未完成的 Git 操作。','A Git operation is in progress in the main worktree.'],
+      wtReasonNoBranch:['主工作树不在分支上，无法快进。','Check out a branch in the main worktree first.'],
+      wtReasonUnsupported:['主工作树分支名不受支持。','Unsupported branch name in the main worktree.'],
+      wtReasonInvalid:['缺少可移交的提交。','No valid commit to transfer.'],
+      wtReasonSynced:['没有可移交的新提交。','No new commits to transfer.'],
+      wtReasonDiverged:['主工作树分支无法快进到该工作树。','The main worktree cannot fast-forward to this commit.'],
+      wtReasonStale:['工作树状态发生变化，请刷新后重新确认。','Worktrees changed. Refresh and confirm again.'],
+      wtReasonRunning:['会话正在运行或维护中，请等本轮结束后再切换。','Wait until the session is idle before switching.'],
+      wtReasonTransferRunning:['移交涉及的工作树中仍有会话正在运行，请稍后重试。','A session in one of these worktrees is running. Try again later.'],
+      wtHint:['每个工作树对应一个独立目录，可同时处理不同分支；移除只删除目录，不删除分支。','Each worktree is a separate directory for working on another branch at the same time. Removing a worktree deletes its directory but keeps the branch.'],
+      wtListOnly:['当前权限只能查看工作树列表；创建、切换、移交和移除需要完全访问权限。','The current permission only allows viewing worktrees; creating, switching, transferring and removing require full access.'],
+      wtScan:['扫描空间','Scan workspace'],wtScanNote:['扫描空间只统计已登记工作树目录的磁盘占用（跳过符号链接和 .git），不会发现未登记目录；未扫描前不显示大小。','Scan workspace only measures disk usage of registered worktree directories (skipping symlinks and .git); it does not discover unregistered directories. Sizes stay hidden until scanned.'],
+      wtReload:['刷新工作树','Refresh worktrees'],wtNone:['当前仓库还没有其他工作树。','This repository has no worktrees yet.'],
+      wtCurrent:['当前仓库','Current'],wtBound:['已绑定 {count} 个会话','{count} session(s) bound'],wtLocked:['已锁定','Locked'],wtMissing:['目录缺失','Missing'],wtDirty:['有未提交改动','Uncommitted changes'],wtPartial:['占用统计不完整','Size scan incomplete'],wtDetached:['分离 HEAD','Detached HEAD'],wtAhead:['领先主树 {count} 个提交','{count} commit(s) ahead of main tree'],
+      wtCreateTitle:['新建工作树','New worktree'],wtName:['新分支名','New branch name'],wtNamePlaceholder:['例如 feature-login','e.g. feature-login'],
+      wtNameRule:['分支名需以小写字母开头，仅含小写字母、数字和短横线，最长 48 个字符。','Start with a lowercase letter; use only lowercase letters, digits and hyphens, up to 48 characters.'],
+      wtNameInvalid:['分支名格式不正确：需以小写字母开头，仅含小写字母、数字和短横线，且不超过 48 个字符。','Invalid branch name: start with a lowercase letter, use only lowercase letters, digits and hyphens, and keep it within 48 characters.'],
+      wtCreatePath:['将创建到 ','Will be created at '],
+      wtCreateHint:['基于当前 HEAD 创建新分支和新工作树，不会切换当前工作树或分支。','Creates a new branch and worktree from the current HEAD without switching the current worktree or branch.'],
+      wtCreate:['创建工作树','Create worktree'],wtCreateDone:['工作树已创建','Worktree created'],
+      wtSwitch:['切换到此工作树','Switch to this worktree'],wtSwitchDone:['已切换工作树','Switched worktree'],
+      wtSwitchHint:['切换后当前会话的目录会改为目标工作树的根目录（即使此前是从父工作区中选中的子仓库），并回到状态页重新加载仓库信息。仅在本会话空闲时可用；已有进程不会被终止。','After switching, this session’s directory becomes the target worktree root (even if a sub-repository was previously selected from a parent workspace), and the workbench reloads on Status. Available only while this session is idle; running processes are left untouched.'],
+      wtSwitchIdle:['当前会话正在处理中或等待交互，请完成后再切换工作树。','This session is busy or waiting for an interaction. Finish it before switching worktrees.'],
+      wtNoSwitchReason:['已处于当前仓库，或此工作树当前不可切换。','Already on this repository, or this worktree cannot be switched to right now.'],
+      wtTransfer:['移交到主树','Transfer to main tree'],wtTransferDone:['已快进移交到主树','Transferred to the main tree (fast-forward)'],
+      wtTransferHint:['仅当两边都干净且可以快进时，才将主工作树的当前分支更新到来源提交。不推送、不移除来源工作树。','Fast-forward the main worktree branch to the source commit only if both trees are clean. No push or removal.'],
+      wtRemove:['移除工作树','Remove worktree'],wtRemoveDone:['工作树已移除，分支已保留','Worktree removed; branch kept'],
+      wtRemoveHint:['移除工作树目录和登记信息，但保留分支。检测到未提交、未跟踪或被忽略的文件时会拒绝移除。绑定计数只包含本机已加载的会话；请自行核实已关闭会话和终端。','Removes the checkout and its registration but keeps the branch. Changes, untracked or ignored files block removal. Only loaded sessions are counted; check closed sessions and terminals first.'],
+      wtRemoveKeeps:['保留分支，不删除提交历史。','The branch is kept; its commit history is not deleted.'],
+      wtBlocked:['当前不可用：','Unavailable: '],wtFullRequired:['当前权限只能查看工作树列表，无法执行此操作。','The current permission only allows viewing worktrees.']
     }
+    const wtMessages=new Map(Object.keys(labels).filter(key=>key.startsWith('wtReason')).map(key=>[labels[key][0],key]))
     // Match the owning scrollport, not the slot wrappers or the number of docks.
     const gitViewCss = `
       [data-conversation-scroll]:has([data-branchlight-git-view]) > [data-composer-seat]:not(:has([data-approval-key],[data-plan-review-key],[data-question-key],[data-cua-first-use])){display:none!important}
@@ -158,6 +206,7 @@ window.__ModuleLoader__.load({
       .acgit .prPage{display:grid;gap:12px}.acgit .prToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}.acgit .prToolbar label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit .prToolbar select{max-width:180px}.acgit .prToolbar .sub{margin-left:auto}.acgit .prCard{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0!important}.acgit .prCard>*{margin-top:0}.acgit .prTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acgit .prTitleRow strong{overflow-wrap:anywhere}.acgit .prBadge{display:inline-flex;align-items:center;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.acgit .prBadge.success{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--ok)}.acgit .prBadge.failure{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad)}.acgit .prBadge.pending{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}.acgit .prForm label{display:grid;gap:5px;margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit .prForm .prInline{display:flex;align-items:center;gap:6px;margin:0}.acgit .prFormRow{display:grid;grid-template-columns:minmax(150px,.55fr) minmax(0,1.45fr);gap:10px}.acgit .prForm input[type=checkbox]{width:auto}.acgit .prForm textarea{min-height:110px;font-size:13px}.acgit .prChecks{display:grid;gap:4px;margin-top:6px}.acgit .prChecks .row.list{padding:3px 0;align-items:center}.acgit .prChecks a{color:var(--accent);overflow-wrap:anywhere}.acgit .prAnalysis{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}.acgit .prAnalysis pre{margin:8px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65}.acgit .prCard a{color:var(--accent);overflow-wrap:anywhere}@container gitpage (max-width:680px){.acgit .prFormRow{grid-template-columns:minmax(0,1fr)}.acgit .prToolbar .sub{margin-left:0}}
       @container gitpage (max-width:760px){.acgit .content{padding:20px}.acgit button{padding:5px 7px}.acgit .row{gap:5px}.acgit .split{display:flex;flex-direction:column;height:auto}.acgit .files{max-height:34dvh;border:0;border-bottom:1px solid var(--line)}.acgit .viewer{height:42dvh}.acgit nav{gap:10px}.acgit .patch pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}}
       .acgit.breview{font-size:13px}.acgit.breview .content{padding:14px 16px 32px;max-width:none}.acgit.breview header{margin-bottom:12px}.acgit.breview h2{font-size:16px;line-height:1.4;font-weight:600;margin:0;min-width:0}.acgit.breview .reviewLayout{display:grid;gap:12px}.acgit.breview .reviewFiles{max-height:32dvh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}.acgit.breview .reviewFiles h3{margin:8px 0 4px;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit.breview .reviewFiles .list{padding:2px 0}.acgit.breview .reviewFiles button{padding:4px 5px;font-size:12px}.acgit.breview .reviewFiles .selected{background:var(--dsw-alias-interactive-bg-active)}.acgit.breview .reviewDiff{border:1px solid var(--line);border-radius:10px;overflow:auto;background:var(--dsw-alias-bg-layer-1);min-height:160px}.acgit.breview .reviewDiffHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}.acgit.breview .reviewPatch{padding:10px}.acgit.breview .reviewPatch pre{white-space:pre-wrap;overflow-wrap:anywhere}.acgit.breview .reviewStats{display:flex;gap:8px;flex-wrap:wrap;color:var(--dsw-alias-label-secondary);font-size:12px}.acgit.breview .reviewStats span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--soft)}
+      .acgit .wtPage{display:grid;gap:12px}.acgit .wtPage>*{margin-top:0}.acgit .wtToolbar{margin:10px 0 6px}.acgit .wtCard{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0!important}.acgit .wtCard.current{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}.acgit .wtCard>*{margin-top:0}.acgit .wtTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acgit .wtTitleRow strong{font-size:15px}.acgit .wtBadge{display:inline-flex;align-items:center;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11px;white-space:nowrap}.acgit .wtMeta{gap:10px;font-size:12px}.acgit .wtReason{font-size:12px}.acgit .wtActions{margin-top:4px}.acgit .wtCreate{display:grid;gap:8px}.acgit .wtCreate>*{margin-top:0}.acgit .wtCreate label{display:grid;gap:6px;margin:0;font-size:13px;font-weight:600}.acgit .wtCreate input{font-weight:400}
     `
     const logCss=`
       .acgit .logTools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 18px}
@@ -498,7 +547,14 @@ window.__ModuleLoader__.load({
              h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
        ))
     }
+    const workspaceListeners=new Set()
     function ReviewPanel({sessionId,ctx,GitIcon,useTabInfo}){
+      const [workspaceRevision,resetWorkspace]=R.useReducer(n=>n+1,0)
+      R.useEffect(()=>{
+        const changed=id=>{if(id===sessionId)resetWorkspace()}
+        workspaceListeners.add(changed)
+        return ()=>workspaceListeners.delete(changed)
+      },[sessionId])
       const t=ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false),lifetime=R.useRef(null)
       const detailRequest=R.useRef(0),epoch=R.useRef(0),polling=R.useRef(false)
@@ -588,7 +644,7 @@ window.__ModuleLoader__.load({
         const visibility=()=>{if(document.visibilityState==='visible')void poll()}
         document.addEventListener('visibilitychange',visibility)
         return ()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',visibility);if(token===epoch.current)lifetime.current?.abort()}
-      },[sessionId])
+      },[sessionId,workspaceRevision])
       const data=s.data
       const groups=['conflict','staged','modified','untracked']
       const files=data&&!data.empty?groups.flatMap(group=>(data[group]||[]).map(file=>({group,file}))):[]
@@ -641,7 +697,7 @@ window.__ModuleLoader__.load({
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([]),historyList=R.useRef(null),historyDetail=R.useRef(null),commitRequest=R.useRef(0)
       const positions=R.useRef({})
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prResult:null,prAnalysis:null}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:''}
       const [s,set]=R.useReducer((a,b)=>{
         const next={...a,...b}
         if(b.data && (b.data.root!==a.data?.root||!b.data[next.group]?.length))next.group=''
@@ -726,8 +782,12 @@ window.__ModuleLoader__.load({
       },[autoRefresh,sessionId,s.repo,s.workspace,data?.root,autoPaused,s.tab,s.base])
       async function call(request,repo=s.repo,workspace=s.workspace) {
         const r=await ctx.connection.rpc.call('/api','branchlight-git/operate',{sessionId,request:{repo,workspace,...request}},lifetime.current?.signal)
-        if (!r.ok) throw Error(r.error.message)
+        if (!r.ok) throw Error(request.action.startsWith('wt')?wtMessage(r.error.message):r.error.message)
         return r.value
+      }
+      function wtMessage(text){
+        const key=wtMessages.get(text)
+        return key?t(key):text
       }
       async function selectHistoryCommit(hash){
         const requestId=++commitRequest.current
@@ -758,10 +818,11 @@ window.__ModuleLoader__.load({
         if(next.empty) tab='status'
         if(repo!==s.repo||workspace!==s.workspace||next.root!==data?.root){positions.current={};set({...initial,filter:'',repos:s.repos})}
         if(data?.head!==next.head||data?.branch!==next.branch||next.merging&&s.amending)set({amending:false,msg:''})
-        set({...closed,repo,workspace,data:next,tab,rows:[],more:false})
+        set({...closed,repo,workspace,data:next,tab,rows:[],more:false,wt:null,wtScanned:false})
         reportChangedCount(next,sessionId)
         writeRepo(sessionId,workspace,repo)
         if(tab==='branches')set({rows:await call({action:tab},repo,workspace)})
+        if(tab==='worktrees')set({wt:await call({action:'wtList'},repo,workspace)})
         if(tab==='history'){
           const page=await call({action:tab,mode:'graph',limit:150},repo,workspace)
           set({rows:page.rows,more:page.more})
@@ -867,8 +928,42 @@ window.__ModuleLoader__.load({
         const target=await pushRemote()
         if(target)set({ask:{action:'commitPush',value:s.msg,remote:target.remote},typed:'',notice:'',error:''})
       }
+      async function submitWorktree(request){
+        const {action,value}=request
+        if(!s.wt?.full)throw Error(t('wtFullRequired'))
+        const snapshot=request.snapshot
+        if(!snapshot)throw Error(t('retry'))
+        if(action==='wtSwitch'&&pendingInteraction)throw Error(t('wtSwitchIdle'))
+        const payload=action==='wtCreate'?{action,name:value,snapshot}:{action,value,snapshot}
+        let result
+        try {result=await call(payload)} catch(error){
+          positions.current.worktrees=0
+          try {set({wt:await call({action:'wtList'}),wtScanned:false})} catch {set({wt:null})}
+          throw error
+        }
+        if(action==='wtSwitch'){
+          const target=request.branch||''
+          writeRepo(sessionId,result.workspace,'.')
+          for(const notify of workspaceListeners)notify(sessionId)
+          set({...closed,wt:null,data:null,repo:'.',workspace:result.workspace,notice:t('wtSwitchDone')})
+          const info=await call({action:'repositories'})
+          const workspace=result?.workspace||info.workspace||s.workspace
+          const repos=Array.isArray(info.repos)&&info.repos.length?info.repos:['.']
+          positions.current={}
+          set({...initial,filter:'',group:'',workspace,repos,repo:'.',data:null,busy:true})
+          await refresh('status','.',workspace)
+          set({repos,notice:t('wtSwitchDone')+(target?' · '+target:'')})
+          return
+        }
+        if(action==='wtCreate')set({wtName:''})
+        positions.current.worktrees=0
+        set({notice:t(action==='wtCreate'?'wtCreateDone':action==='wtRemove'?'wtRemoveDone':'wtTransferDone')+' · '+(request.branch||value)})
+        set(closed)
+        await refresh('worktrees',s.repo,s.workspace)
+      }
       function load(tab=s.tab,request){return task(async()=>{
         if(!request)return refresh(tab)
+        if(['wtCreate','wtSwitch','wtRemove','wtTransfer'].includes(request.action))return submitWorktree(request)
         const {header:ignoredPreviewHeader,rows:ignoredPreviewRows,...wireRequest}=request
         const {action,value,path}=request
         if(action==='diff'||action==='show'||action==='branchDiff'){
@@ -1234,7 +1329,14 @@ window.__ModuleLoader__.load({
         const {action:a,value,path,hash,mode,name,email,includeUntracked,staged,base,title,body,remote}=s.ask
         const ds=draftSource()
         const risky=['deleteRemote','remoteRemove','deleteUntracked','drop','clear','abortMerge','revert','revertAll','deleteTag','discardHunk'].includes(a)
-        const typed=a==='deleteRemote'||a==='remoteRemove'?value:a==='clear'?'CLEAR':a==='revertAll'?'DISCARD':a==='reset'?hash.slice(0,8):''
+        const wtBranch=(s.ask.branch||'').trim(),wtPath=s.ask.treePath||'',wtLabel=wtBranch||t('wtDetached')
+        const wtMain=s.wt?.trees.find(tree=>tree.main),wtCurrent=s.wt?.trees.find(tree=>tree.current)
+        const wtRoute=(source,destination)=>h('div',{className:'mono box'},
+          (source?.branch||t('wtDetached'))+' → '+(destination?.branch||t('wtDetached'))+'\n'+
+          t('wtSource')+' · '+(source?.head||'').slice(0,8)+' · '+source?.path+'\n'+
+          t('wtDestination')+' · '+(destination?.head||'').slice(0,8)+' · '+destination?.path)
+        const wtRemoveToken=wtBranch||(s.ask.head||'').slice(0,8)||wtPath
+        const typed=a==='deleteRemote'||a==='remoteRemove'?value:a==='clear'?'CLEAR':a==='revertAll'?'DISCARD':a==='reset'?hash.slice(0,8):a==='wtRemove'?wtRemoveToken:''
         const target=path||value||hash||(a==='push'?data.upstream||'origin/'+data.branch:a==='stage'?t('stageAll'):a==='unstage'?t('unstageAll'):data?.branch||'main')
         const direction=a==='prCreate'?(remote||'')+' · '+data.branch+' → '+base:a==='prDraft'?data.branch+' → '+base:a==='ciAnalyze'?'#'+value:a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:a==='pushTag'?value+' → '+s.ask.remote:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
         const label=a==='merge'&&mode!=='ff-only'?mode:a==='create'&&(mode==='stay'||hash)?'stay':a==='stash'&&includeUntracked?'saveStash':a==='prCreate'&&s.pr?.provider==='gitlab'?'mrCreate':a
@@ -1243,7 +1345,7 @@ window.__ModuleLoader__.load({
         const unsafeTarget=!selected?.address||selected.multiple||(selected.pushOnly&&selected.pushAddress!==selected.address)
         const checkBlocked=changed||data?.merging||unsafeTarget
         return h('section',null,h('strong',null,t('review')+' · '+t(label)),
-          !['githubLogin','draft','githubLogout','remoteSave','push','pushTag','undoCommit','commitPush','revertCommit','rebasePush','prCreate','prDraft','ciAnalyze'].includes(a)&&h('div',{className:'mono box'},direction),
+          !['githubLogin','draft','githubLogout','remoteSave','push','pushTag','undoCommit','commitPush','revertCommit','rebasePush','prCreate','prDraft','ciAnalyze','wtCreate','wtSwitch','wtTransfer','wtRemove'].includes(a)&&h('div',{className:'mono box'},direction),
           a==='revertCommit'&&h('div',null,h('strong',null,t('revertCommitTitle')),h('div',{className:'mono box'},value),h('p',null,t('revertCommitWarning'))),
           a==='discardHunk'&&h('div',null,h('p',{className:'bad'},t('discardHunkWarning')),h('div',{className:'mono'},path+(s.ask.value?' · '+s.ask.value:'')),
             h('div',{className:'aiHunk'},(s.ask.rows||[]).map((row,j)=>h('span',{key:j,className:'aiLine '+(row.kind==='add'?'add':row.kind==='del'?'del':'')},(row.kind==='add'?'+':row.kind==='del'?'-':' ')+row.content)))),
@@ -1251,6 +1353,10 @@ window.__ModuleLoader__.load({
             h('div',{className:'mono box'},(title||'')+'\n\n'+(body||'')),h('p',{className:'bad'},t('prCreateConfirmHint'))),
           a==='prDraft'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+'\n'+data.branch+' → '+base),h('p',{className:'bad'},t('prAiDraftPrivacy'))),
           a==='ciAnalyze'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+' · #'+value+(name?'\n'+name:'')),h('p',{className:'bad'},t('prCiPrivacy'))),
+          a==='wtCreate'&&h('div',null,h('strong',null,t('wtCreateTitle')+' · '+value),wtRoute(wtCurrent,{branch:value,path:s.wt.createPrefix+value,head:wtCurrent?.head}),h('p',{className:'sub'},t('wtCreateHint'))),
+          a==='wtSwitch'&&h('div',null,wtRoute({...wtCurrent,path:s.workspace},{...s.ask,path:wtPath}),h('p',{className:'sub'},t('wtSwitchHint'))),
+          a==='wtTransfer'&&h('div',null,wtRoute({...s.ask,path:wtPath},wtMain),h('p',{className:'sub'},t('wtTransferHint'))),
+          a==='wtRemove'&&h('div',null,h('div',{className:'mono box'},wtLabel+'\n'+wtPath),h('p',{className:'bad'},t('wtRemoveHint')),h('p',{className:'sub'},t('wtRemoveKeeps'))),
           a==='commitPush'&&h('div',null,h('strong',null,t('message')),h('div',{className:'mono box'},value),
             chooseRemote(),
             h('strong',null,t('commitPushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+(s.remote.address||t('remoteHidden'))),
@@ -1283,7 +1389,7 @@ window.__ModuleLoader__.load({
           risky&&h('p',{className:'bad'},t('irreversible'),staged&&t('both')),
           changed&&['pull','switch','merge','pop','apply'].includes(a)&&h('p',{className:'bad'},t('dirty')),
           typed&&h('div',null,t('type'),' · ',h('code',null,typed),input('typed','type')),
-          row(btn(t('cancel'),back),btn(t('confirm')+' · '+t(label),()=>load(s.tab,s.ask),!!typed&&s.typed!==typed,risky?'bad':'active'),
+          row(btn(t('cancel'),back),btn(t('confirm')+' · '+t(label),()=>load(s.tab,s.ask),!!typed&&s.typed!==typed,risky||a==='wtRemove'?'bad':'active'),
             a==='push'&&!data.upstream&&data.branch==='master'&&s.ask.remote==='origin'&&btn(t('renameMain'),()=>load(s.tab,{action:'push',mode:'renameMain'}))))
       }
       function preview(){
@@ -1483,6 +1589,79 @@ window.__ModuleLoader__.load({
           h('div',{className:'row',style:{justifyContent:'space-between'}},h('strong',null,t('prHeadline')),btn(t('refresh'),()=>load('pr'),busy)),list,
           o.prsLimited&&h('p',{className:'sub'},t('prMoreNote')))
       }
+      function worktrees(){
+        const wt=s.wt,full=!!wt?.full,trees=wt?.trees||[],prefix=wt?.createPrefix||''
+        const size=bytes=>{
+          const unit=Math.min(4,Math.floor(Math.log2(Math.max(1,bytes))/10))
+          return (bytes/1024**unit).toLocaleString(undefined,{maximumFractionDigits:2})+' '+['B','KiB','MiB','GiB','TiB'][unit]
+        }
+        const name=s.wtName.trim(),nameValid=/^[a-z][a-z0-9-]{0,47}$/.test(name)
+        const scan=()=>task(async()=>{set({wt:await call({action:'wtScan'}),wtScanned:true})})
+        const reloadWt=()=>load('worktrees')
+        const openAsk=(action,tree)=>{
+          if(!wt?.full){set({error:t('wtFullRequired'),notice:''});return}
+          if(action==='wtSwitch'&&pendingInteraction){set({error:t('wtSwitchIdle'),notice:''});return}
+          ask(action,tree.id,{snapshot:wt.snapshot,branch:tree.branch,treePath:tree.path,head:tree.head})
+        }
+        const actionButton=(label,action,tree,disabled,cls,title)=>{
+          const text=t(label),name=text+' · '+(tree.branch||t('wtDetached'))
+          return h('button',{type:'button',title,disabled:busy||disabled,className:cls,'aria-label':name,onClick:()=>openAsk(action,tree)},text)
+        }
+        return h(R.Fragment,null,
+          h('div',{className:'row wtToolbar'},h('strong',{className:'grow'},t('wtTitle')),
+            btn(t('wtScan'),scan,busy||!wt||!full,'active',!full?t('wtListOnly'):t('wtScan')),
+            btn('↻ '+t('wtReload'),reloadWt,busy||!wt)),
+          h('p',{className:'sub'},t('wtHint')),
+          h('p',{className:'sub'},t('wtScanNote')),
+          h('div',{className:'wtPage'},
+            wt&&!full&&h('div',{className:'notice bad',role:'note','data-wt-list-only':''},t('wtListOnly')),
+            pendingInteraction&&h('div',{className:'notice bad',role:'note'},t('wtSwitchIdle')),
+            !wt?h('div',{className:'placeholder'},busy?t('busy'):btn(t('wtReload'),reloadWt)):h(R.Fragment,null,
+              h('section',{className:'wtCreate'},h('strong',null,t('wtCreateTitle')),
+                h('label',null,t('wtName'),
+                  h('input',{type:'text',value:s.wtName,placeholder:t('wtNamePlaceholder'),'aria-label':t('wtName'),disabled:busy||!full,autoComplete:'off',spellCheck:false,maxLength:64,onChange:e=>set({wtName:e.target.value,error:'',notice:''})})),
+                h('p',{className:'sub'},t('wtNameRule')),
+                name&&!nameValid&&h('p',{className:'bad',role:'alert'},t('wtNameInvalid')),
+                name&&nameValid&&h('div',{className:'mono box'},t('wtCreatePath')+prefix+name),
+                h('p',{className:'sub'},t('wtCreateHint')),
+                btn(t('wtCreate'),()=>{
+                  if(!wt.full){set({error:t('wtFullRequired'),notice:''});return}
+                  if(!nameValid){set({error:t('wtNameInvalid'),notice:''});return}
+                  ask('wtCreate',name,{snapshot:wt.snapshot})
+                },!full||!nameValid||!wt.snapshot,'active')),
+              h('div',{className:'row'},h('strong',{className:'grow'},t('wtTitle')+' · '+trees.length),
+                s.wtScanned&&h('span',{className:'sub'},t('wtSize')+' · '+size(trees.reduce((n,item)=>n+(item.bytes||0),0))+(trees.some(item=>item.partial||item.missing)?' · '+t('wtPartial'):''))),
+              trees.length===0?h('div',{className:'placeholder'},t('wtNone')):trees.map(tree=>{
+                const shown=tree.branch||t('wtDetached')
+                const switchTitle=pendingInteraction?t('wtSwitchIdle'):!full?t('wtListOnly'):!tree.canSwitch?t('wtNoSwitchReason'):t('wtSwitch')
+                const transferTitle=!full?t('wtListOnly'):wtMessage(tree.transferReason)||t('wtTransfer')
+                const removeTitle=!full?t('wtListOnly'):wtMessage(tree.removeReason)||t('wtRemove')
+                const switchDisabled=!full||!wt.snapshot||!tree.canSwitch||busy||!!pendingInteraction
+                const transferDisabled=!full||!wt.snapshot||!tree.canTransfer||busy
+                const removeDisabled=!full||!wt.snapshot||!tree.canRemove||busy
+                return h('section',{key:tree.id,className:'wtCard'+(tree.current?' current':''),'data-wt-id':tree.id},
+                  h('div',{className:'row wtTitleRow'},
+                    h('strong',{className:'grow clip',title:shown},shown),
+                    tree.main&&h('span',{className:'wtBadge'},t('wtMain')),
+                    tree.current&&h('span',{className:'accent wtBadge'},t('wtCurrent')),
+                    tree.bound>0&&h('span',{className:'ok wtBadge'},t('wtBound',{count:tree.bound})),
+                    tree.locked&&h('span',{className:'bad wtBadge'},t('wtLocked')),
+                    tree.missing&&h('span',{className:'bad wtBadge'},t('wtMissing')),
+                    tree.dirty&&h('span',{className:'bad wtBadge'},t('wtDirty')),
+                    s.wtScanned&&tree.partial&&h('span',{className:'sub wtBadge'},t('wtPartial'))),
+                  h('div',{className:'mono box'},tree.path),
+                  h('div',{className:'row sub wtMeta'},
+                    tree.head&&h('code',{title:tree.head},tree.head.slice(0,8)),
+                    tree.ahead>0&&h('span',null,t('wtAhead',{count:tree.ahead})),
+                    s.wtScanned&&!tree.missing&&typeof tree.bytes==='number'&&h('span',{title:tree.bytes.toLocaleString()+' B'},size(tree.bytes))),
+                  full&&!tree.main&&tree.removeReason&&h('div',{className:'sub wtReason'},t('wtRemove')+' · '+t('wtBlocked')+removeTitle),
+                  full&&!tree.main&&tree.transferReason&&h('div',{className:'sub wtReason'},wtMessages.get(tree.transferReason)==='wtReasonSynced'?transferTitle:t('wtTransfer')+' · '+t('wtBlocked')+transferTitle),
+                  h('div',{className:'row wtActions'},
+                    actionButton('wtSwitch','wtSwitch',tree,switchDisabled,'active',switchTitle),
+                    actionButton('wtTransfer','wtTransfer',tree,transferDisabled,'active',transferTitle),
+                    actionButton('wtRemove','wtRemove',tree,removeDisabled,'bad',removeTitle)))
+              }))))
+      }
       function body() {
         if(s.ask)return review()
         if(s.page==='repositories')return picker()
@@ -1494,6 +1673,7 @@ window.__ModuleLoader__.load({
         if(s.tab==='compare')return compareView()
         if(s.tab==='ai')return aiView()
         if(s.tab==='pr')return prView()
+        if(s.tab==='worktrees')return worktrees()
         return s.tab==='status'?status():s.tab==='branches'?branches():history()
       }
       const wide=s.tab==='status'&&!depth||s.tab==='history'&&!depth||(s.tab==='compare'||s.tab==='ai')&&!depth||s.commit&&s.detail
@@ -1506,7 +1686,7 @@ window.__ModuleLoader__.load({
             sessionId&&!s.ask&&h('label',{className:'autoRefresh',title:t('refreshPaused')},h('input',{type:'checkbox',checked:autoRefresh,disabled:busy,onChange:e=>setAutoRefresh(e.target.checked)}),t('autoRefresh')+' · '+t('refreshSeconds',{seconds:15})),
           ),
             data&&h('div',{className:'row sub'},h('span',{className:'grow clip',title:data.root},data.root),(depth||s.tab!=='status')&&data.branch&&h('strong',{className:'accent'},data.branch),(depth||s.tab!=='status')&&data.upstream&&h('span',null,data.upstream,'  ↑ ',data.ahead,'  ↓ ',data.behind))),
-          depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','history','pr','compare','ai','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
+          depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','worktrees','history','pr','compare','ai','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           sessionId?body():h('section',{className:'placeholder'},t('selectSession'))))
     }
