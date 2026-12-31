@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
 // A small synchronous hook runner catches render-time errors without a browser.
-function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false,wtFull=true,wtReject={}}={}){
+function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false,wtFull=true,wtReject={},wtRejectDirectory={},prefs={},storage=new Map(),historyInitial=null,historyExtra=[],prBaseBranches=['develop','release'],prDefaultBranch='main',wtKeepNewTree=true}={}){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
   const calls=[],opened=[],tabDefs=[],localeMaps={}
   let wtRev=1
-  const wtState={workspace:'C:/sample',full:wtFull,snapshot:'wt-snapshot-1',createPrefix:'C:/sample.worktrees/',scanned:0,removedBranches:[],
+  const wtState={workspace:'C:/sample',full:wtFull,snapshot:'wt-snapshot-1',createPrefix:'C:/sample.worktrees/',scanned:0,removedBranches:[],scanBytes:null,
     trees:[
       {id:'C:/sample',path:'C:/sample',branch:'main',head:'a'.repeat(40),main:true,current:true,locked:false,missing:false,dirty:false,bound:1,canSwitch:false,canRemove:false,canTransfer:false,removeReason:'当前仓库不可移除',transferReason:'当前仓库无需移交',bytes:0,partial:false,ahead:0},
       {id:'C:/sample.worktrees/feature',path:'C:/sample.worktrees/feature',branch:'feature',head:'c'.repeat(40),main:false,current:false,locked:false,missing:false,dirty:false,bound:1,canSwitch:true,canRemove:true,canTransfer:true,removeReason:'',transferReason:'',bytes:0,partial:false,ahead:2},
@@ -16,7 +16,16 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
     ]}
   const wtResult=()=>({trees:wtState.trees.map(item=>({...item})),snapshot:wtState.snapshot,full:wtState.full,createPrefix:wtState.createPrefix})
   const bumpWt=()=>{wtState.snapshot='wt-snapshot-'+(++wtRev)}
-  const storage=new Map()
+  const prefixFor=directory=>{
+    const value=typeof directory==='string'?directory.trim():''
+    if(!value)return 'C:/sample.worktrees/'
+    if(/[\\/]$/.test(value))return value
+    return value.includes('\\')?value+'\\':value+'/'
+  }
+  const intervals=new Map()
+  const windowListeners=new Map()
+  const fireWindow=(type,event)=>{for(const fn of [...(windowListeners.get(type)||[])]){try{fn(event)}catch{}}}
+  if(Object.keys(prefs).length)storage.set('branchlight-git:preferences:v1',JSON.stringify(prefs))
   storage.set('branchlight-git:accounts:v1',JSON.stringify([{id:'gitee:gitee.com:alice',provider:'gitee',username:'alice',email:'alice@example.invalid',host:'gitee.com'}]))
   storage.set('branchlight-git:remote-accounts:C:/sample',JSON.stringify({gitee:'gitee:gitee.com:alice'}))
   const equal=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((value,i)=>Object.is(value,b[i]))
@@ -62,13 +71,18 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       assert.equal(route,'branchlight-git/operate')
       const action=payload.request.action
       calls.push({...payload.request})
-      const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','title','body','base','branch','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace'])
+      const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','title','body','base','branch','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace','directory'])
+      for(const key of ['prompt','template','conventional','stagedOnly','excludePatterns'])allowed.add(key)
       if(Object.keys(payload.request).some(key=>!allowed.has(key)))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
+      if(payload.request.directory!==undefined&&!['wtList','wtScan','wtCreate'].includes(action))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
+      if(action==='draft')return {ok:true,value:'Generated commit'}
+      if(action==='credentialManager')return {ok:true,value:{ok:true}}
       if(action==='repositories')return {ok:true,value:{workspace:wtState.workspace,repos:['.']}}
       if(action==='status')return {ok:true,value:{...status,root:wtState.workspace,empty:payload.request.repo==='.'?status.empty:false}}
       if(action==='history'&&payload.request.mode==='graph'){
+        const initial=typeof historyInitial==='number'?commitRows.slice(0,historyInitial):(historyInitial??commitRows)
         if(payload.request.offset&&rejectMore)return {ok:false,error:{message:'historyChanged'}}
-        return {ok:true,value:{rows:payload.request.offset?[commitRows.at(-1)]:commitRows,more:!payload.request.offset}}
+        return {ok:true,value:{rows:payload.request.offset?[initial.at(-1),...historyExtra]:initial,more:!payload.request.offset}}
       }
       if(action==='stage'&&payload.request.path==='src')return {ok:true,value:'staged directory'}
       if(action==='diff'){
@@ -101,7 +115,7 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
         if(payload.request.path!=='src/app.js')return {ok:false,error:{message:'该文件没有可用的上一轮修改内容。'}}
         return {ok:true,value:{source:'workspace',turn:7,path:'src/app.js',diff:{kind:'text',path:'src/app.js',display:'src/app.js',before:true,after:true,coarse:false,hunks:[{oldStart:1,oldLines:1,newStart:1,newLines:1,lines:['-old','+new']}]}}}
       }
-      if(action==='prOverview')return {ok:true,value:{provider:'github',platform:'GitHub',host:'github.com',owner:'alice',repo:'project',path:'alice/project',repoUrl:'https://github.com/alice/project',remote:payload.request.remote,branch:'main',head:'a'.repeat(40),defaultBranch:'main',baseBranches:['develop','release'],mode:payload.request.mode||'branch',term:'Pull Request',checksSupported:true,prs:[{number:12,title:'Add tooling',state:'open',draft:false,author:'alice',url:'https://github.com/alice/project/pull/12',head:{ref:'main',sha:'a'.repeat(40)},base:{ref:'develop'},mergeStatus:'clean',checksSupported:true,checksState:'failure',checksError:'',checksNote:'',checks:[{id:'11',name:'tests',state:'failure',description:'Tests failed',url:'https://github.com/alice/project/actions/runs/1'},{id:'status:build',name:'build',state:'success',description:'passed',url:''}]}]}}
+      if(action==='prOverview')return {ok:true,value:{provider:'github',platform:'GitHub',host:'github.com',owner:'alice',repo:'project',path:'alice/project',repoUrl:'https://github.com/alice/project',remote:payload.request.remote,branch:status.branch,head:'a'.repeat(40),defaultBranch:prDefaultBranch,baseBranches:prBaseBranches,mode:payload.request.mode||'branch',term:'Pull Request',checksSupported:true,prs:[{number:12,title:'Add tooling',state:'open',draft:false,author:'alice',url:'https://github.com/alice/project/pull/12',head:{ref:'main',sha:'a'.repeat(40)},base:{ref:'develop'},mergeStatus:'clean',checksSupported:true,checksState:'failure',checksError:'',checksNote:'',checks:[{id:'11',name:'tests',state:'failure',description:'Tests failed',url:'https://github.com/alice/project/actions/runs/1'},{id:'status:build',name:'build',state:'success',description:'passed',url:''}]},{number:13,title:'Stable release',state:'open',draft:false,author:'alice',url:'https://github.com/alice/project/pull/13',head:{ref:'release',sha:'b'.repeat(40)},base:{ref:'main'},mergeStatus:'clean',checksSupported:true,checksState:'success',checksError:'',checksNote:'',checks:[{id:'21',name:'lint',state:'success',description:'passed',url:''}]}]}}
       if(action==='prDraft')return {ok:true,value:{title:'Generated PR title',body:'Generated description'}}
       if(action==='prCreate')return {ok:true,value:{provider:'github',platform:'GitHub',term:'Pull Request',number:42,url:'https://github.com/alice/project/pull/42',title:payload.request.title,state:'open',draft:payload.request.mode==='draft'}}
       if(action==='ciAnalyze')return {ok:true,value:{provider:'github',platform:'GitHub',prNumber:Number(payload.request.value),checks:['tests'],excerptChars:120,analysis:'Likely cause: assertion mismatch.'}}
@@ -119,20 +133,24 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       if(action==='checkDivergence')return {ok:true,value:{ahead:2,behind:3,hash:'d'.repeat(40)}}
       if(action==='push'&&rejectPush)return {ok:false,error:{message:'rejected (non-fast-forward)'}}
       if(['push','pushTag','commitPush','rebasePush'].includes(action))return {ok:true,value:true}
+      if(action.startsWith('wt')&&payload.request.directory&&wtRejectDirectory[payload.request.directory])return {ok:false,error:{message:wtRejectDirectory[payload.request.directory]}}
       if(action.startsWith('wt')&&wtReject[action])return {ok:false,error:{message:wtReject[action]}}
-      if(action==='wtList')return {ok:true,value:wtResult()}
+      if(action==='wtList'){wtState.createPrefix=prefixFor(payload.request.directory);return {ok:true,value:wtResult()}}
       if(action==='wtScan'){
+        wtState.createPrefix=prefixFor(payload.request.directory)
         wtState.scanned++
         const value=wtResult()
-        value.trees=value.trees.map(item=>({...item,bytes:item.main?0:item.locked?1234:item.path.length*100,partial:!!item.locked}))
+        value.trees=value.trees.map(item=>({...item,bytes:item.main?0:(wtState.scanBytes&&typeof wtState.scanBytes[item.branch]==='number'?wtState.scanBytes[item.branch]:(item.locked?1234:item.path.length*100)),partial:!!item.locked}))
         return {ok:true,value}
       }
       if(action==='wtCreate'){
         const name=payload.request.name
         if(typeof name!=='string'||!/^[a-z][a-z0-9-]{0,47}$/.test(name))return {ok:false,error:{message:'invalid branch name'}}
-        const path=wtState.createPrefix+name
-        wtState.trees.push({id:path,path,branch:name,head:status.head,main:false,current:false,locked:false,missing:false,dirty:false,bound:0,canSwitch:true,canRemove:true,canTransfer:false,removeReason:'',transferReason:'没有领先主树的提交',bytes:0,partial:false,ahead:0})
-        bumpWt()
+        if(wtKeepNewTree){
+          const path=prefixFor(payload.request.directory)+name
+          wtState.trees.push({id:path,path,branch:name,head:status.head,main:false,current:false,locked:false,missing:false,dirty:false,bound:0,canSwitch:true,canRemove:true,canTransfer:false,removeReason:'',transferReason:'没有领先主树的提交',bytes:0,partial:false,ahead:0})
+          bumpWt()
+        }
         return {ok:true,value:{}}
       }
       if(action==='wtSwitch'){
@@ -174,7 +192,10 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
   let useSessions
   const localStorage={getItem:key=>storage.has(key)?storage.get(key):null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)}
   const document={visibilityState:'visible',addEventListener(){},removeEventListener(){}}
-  vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(definition){loaded=definition}}},queueMicrotask,AbortController,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},localStorage,document}, {filename:'client.js'})
+  const vmWindow={__ModuleLoader__:{load(definition){loaded=definition}},
+    addEventListener(type,fn){if(!windowListeners.has(type))windowListeners.set(type,new Set());windowListeners.get(type).add(fn)},
+    removeEventListener(type,fn){windowListeners.get(type)?.delete(fn)}}
+  vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{window:vmWindow,queueMicrotask,AbortController,setTimeout,clearTimeout,setInterval(fn,ms){intervals.set(fn,ms);return fn},clearInterval:fn=>intervals.delete(fn),localStorage,document}, {filename:'client.js'})
   plugin=loaded.factory(()=>React)
   renderTarget=()=>plugin.Panel({ctx,sessionId:'local-session',GitIcon:()=>null})
   const registrations=[]
@@ -188,7 +209,14 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
   })
   const main=registrations.find(entry=>entry.options.name==='main')
   const conversation=registrations.find(entry=>entry.options.name==='conversation.view')
-  return {render,get tree(){return tree},React,status,fileHistory,calls,opened,tabDefs,registrations,ctx,localeMaps,wtState,wtReject,GeneralSettings:main.component,Conversation:conversation.component,
+  return {render,get tree(){return tree},React,status,fileHistory,calls,opened,tabDefs,registrations,ctx,localeMaps,wtState,wtReject,wtRejectDirectory,storage,intervals,GeneralSettings:main.component,Conversation:conversation.component,
+    setPrefs(patch){
+      const key='branchlight-git:preferences:v1'
+      let current={}
+      try{current=JSON.parse(storage.get(key))||{}}catch{}
+      storage.set(key,JSON.stringify({...current,...patch}))
+      fireWindow('storage',{key})
+    },
     renderNode(fn){renderTarget=fn;render()},
     renderMain(){renderTarget=()=>main.component({});render()},renderConversation(sessionId='local-session',pendingInteraction){
       renderTarget=()=>conversation.component({sessionId,useSessionStatus:select=>select(new Map([[sessionId,{pendingInteraction}]]))});render()}}
@@ -214,6 +242,104 @@ const selectByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.ty
 const ariaButton=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='button'&&node.props?.['aria-label']===label)found=node});return found}
 const cardOf=(tree,id)=>{let found;walk(tree,node=>{if(!found&&node.props?.['data-wt-id']===id)found=node});return found}
 const tick=()=>new Promise(resolve=>setTimeout(resolve,15))
+function attr(tree,key,value){let found;walk(tree,node=>{if(node.props?.[key]===value)found=node});return found}
+const checkboxFor=(tree,label)=>{let found;walk(tree,node=>{if(found)return;if(node.type==='label'&&textOf(node).includes(label)){walk(node.props?.children,child=>{if(!found&&child.type==='input'&&child.props?.type==='checkbox')found=child})}});return found}
+const detailsBySummary=(tree,text)=>{let found;walk(tree,node=>{if(!found&&node.type==='details'&&textOf(node).includes(text))found=node});return found}
+
+test('search and edit typed preferences without searching saved text or dispatching Git writes',async()=>{
+  const h=harness({prefs:{commitTemplate:'private-example'}});h.renderMain();await tick()
+  const search=value=>attr(h.tree,'data-settings-search','true').props.onChange({target:{value}})
+  const pref=name=>attr(h.tree,'data-preference',name)
+  search('private-example');assert(!pref('commitTemplate'))
+  search('gitee');assert(attr(h.tree,'data-category','accounts'));assert(attr(h.tree,'data-section','addProfile'))
+  search('历史每页');assert(pref('historyLimit'));assert(!pref('draft'))
+  pref('historyLimit').props.onChange({target:{value:'30'}})
+  attr(h.tree,'data-settings-category','refresh').props.onClick()
+  pref('workbenchRefresh').props.onChange({target:{checked:true}})
+  attr(h.tree,'data-settings-category','accounts').props.onClick()
+  await button(h.tree,'credentialManager').props.onClick()
+  assert.equal(h.calls.at(-1).action,'credentialManager')
+  const panel=harness({storage:h.storage});panel.render();await tick()
+  assert.deepEqual([...panel.intervals.values()],[15000])
+  await button(panel.tree,'history').props.onClick()
+  assert.equal(panel.calls.at(-1).limit,30)
+})
+
+test('tab order, hidden startup fallback and confirmed reset are scoped to preferences',async()=>{
+  const h=harness({prefs:{draftPrompt:'Custom',startTab:'pr'}});h.renderMain();await tick()
+  const el=(key,value)=>attr(h.tree,'data-'+key,value)
+  el('settings-category','display').props.onClick()
+  assert(el('tab-visible','status').props.disabled)
+  el('tab-visible','pr').props.onChange({target:{checked:false}})
+  ariaButton(h.tree,'tabUp · 分支').props.onClick()
+  el('settings-category','ai').props.onClick()
+  el('settings-reset','ai').props.onClick()
+  assert.equal(el('preference','draftPrompt').props.value,'Custom')
+  el('settings-reset-confirm','ai').props.onClick()
+  assert.equal(el('preference','draftPrompt').props.value,'')
+  const panel=harness({storage:h.storage});panel.render();await tick()
+  assert(button(panel.tree,'app.js'));assert(!button(panel.tree,'pr'));assert(!panel.calls.some(c=>c.action==='prOverview'))
+  let nav;walk(panel.tree,n=>{if(n.type==='nav')nav=n});assert.equal(textOf(nav.props.children[0]),'branches')
+})
+
+test('initial tab, pagination preferences, filtered diff and session tab memory',async()=>{
+  const h=harness({prefs:{rememberTab:true,startTab:'history',historyLimit:50,ignoreWhitespace:true,diffView:'unified',workbenchRefresh:true,workbenchSeconds:60}})
+  h.render();await tick();assert.equal(h.calls.at(-1).limit,50)
+  assert.deepEqual([...h.intervals.values()],[60000])
+  await button(h.tree,'status').props.onClick();await button(h.tree,'app.js').props.onClick()
+  assert.equal(h.calls.at(-1).ignoreWhitespace,true)
+  assert(!button(h.tree,'unstageHunk'));assert(!textOf(h.tree).includes('leftSide'))
+  const again=harness({storage:h.storage});again.render();await tick()
+  assert(button(again.tree,'app.js'));assert(!again.calls.some(c=>c.action==='history'))
+})
+
+test('templates never overwrite manual messages and AI options travel only after confirmation',async()=>{
+  const prefs={commitTemplate:'Summary:',draftPrompt:'Use short verbs',language:'en',conventional:false,draftSource:'staged',excludePatterns:'private/*',commitAction:'commitPush'}
+  const h=harness({prefs});h.render();await tick()
+  assert.equal(button(h.tree,'commitPush').props.className,'submit')
+  button(h.tree,'useTemplate').props.onClick();assert(button(h.tree,'useTemplate').props.disabled);assert.equal(button(h.tree,'useTemplate').props.title,'templateNeedsEmpty')
+  assert.equal(attr(h.tree,'aria-label','commitMessageLabel').props.value,'Summary:')
+  button(h.tree,'draft').props.onClick();assert(textOf(h.tree).includes(prefs.draftPrompt));assert(textOf(h.tree).includes('draftReplaces'));assert(!h.calls.some(c=>c.action==='draft'))
+  await button(h.tree,'confirm · draft').props.onClick()
+  const request=h.calls.at(-1);assert.equal(request.action,'draft');assert.equal(request.prompt,prefs.draftPrompt)
+  assert.equal(request.template,prefs.commitTemplate);assert.equal(request.language,'en');assert.equal(request.stagedOnly,true);assert.equal(request.conventional,false);assert.equal(request.excludePatterns,'private/*')
+  button(h.tree,'draft').props.onClick();h.storage.set('branchlight-git:preferences:v1',JSON.stringify({...prefs,draft:false}))
+  await button(h.tree,'confirm · draft').props.onClick();assert.equal(h.calls.filter(c=>c.action==='draft').length,1);assert(textOf(h.tree).includes('aiChanged'))
+  const off=harness({prefs:{draft:false,prDraft:false,ciAnalyze:false}});off.render();await tick();assert(button(off.tree,'draft').props.disabled&&button(off.tree,'draft').props.title==='aiOff')
+  await button(off.tree,'pr').props.onClick();assert(button(off.tree,'prAiDraft').props.disabled&&button(off.tree,'prAiDraft').props.title==='aiOff');assert(button(off.tree,'prAiAnalyze').props.disabled&&button(off.tree,'prAiAnalyze').props.title==='aiOff')
+})
+
+test('auto-refresh merges history using the latest loaded pages instead of a stale render',async()=>{
+  const extra={hash:'d'.repeat(40),parents:['c'.repeat(40)],time:Date.now()-15000,author:'Tester',subject:'Paged commit',labels:[],files:[]}
+  const h=harness({prefs:{workbenchRefresh:true,workbenchSeconds:5},historyInitial:2,historyExtra:[extra]})
+  h.render();await tick();await button(h.tree,'history').props.onClick();await tick()
+  assert(textOf(h.tree).includes('records (2+'))
+  await button(h.tree,'more').props.onClick();await tick()
+  assert(textOf(h.tree).includes('Paged commit'))
+  const run=[...h.intervals.keys()][0]
+  run();await tick();await tick()
+  assert(h.calls.some(c=>c.action==='history'&&!c.offset&&c.limit===150))
+  assert(textOf(h.tree).includes('Paged commit'),'history auto-refresh keeps already loaded pages')
+})
+
+test('diff typography, wrapping and whitespace preferences also apply outside the main status view',async()=>{
+  const h=harness({prefs:{ignoreWhitespace:true,diffFont:16,wrap:true}})
+  const review=h.registrations.find(e=>e.options.name==='sidebar.right.pane.tab')
+  h.renderNode(()=>review.component({sessionId:'local-session',useTabInfo:()=>({tab:{actions:{close(){}}}})}));await tick()
+  const reviewRoot=attr(h.tree,'data-branchlight-review','')
+  assert.equal(reviewRoot.props.style['--diff-size'],'16px');assert.equal(reviewRoot.props['data-wrap'],'yes')
+  await button(h.tree,'src/lib/tool.js').props.onClick();await tick()
+  assert(h.calls.some(c=>c.action==='diff'&&c.path==='src/lib/tool.js'&&c.ignoreWhitespace===true))
+  const ai=harness({prefs:{diffFont:16,wrap:true}});ai.render();await tick()
+  await button(ai.tree,'ai').props.onClick();await tick()
+  await buttonContaining(ai.tree,'src/app.js').props.onClick();await tick()
+  // Inspect attributes and shared CSS rather than relying on a browser layout engine.
+  const root=ai.tree
+  assert.equal(root.props.style['--diff-size'],'16px');assert.equal(root.props['data-wrap'],'yes')
+  const css=textOf(ai.tree)
+  assert(css.includes('font-size:var(--diff-size,12px)'))
+  assert(css.includes('.aiLine,.aiSnippet pre'))
+})
 
 test('workbench renders status, side-by-side diff and file history without a hook error',async()=>{
   const h=harness();h.render()
@@ -529,6 +655,32 @@ test('general default identity is not auto-applied over an existing repository i
   assert(!h.calls.some(call=>call.action==='identitySave'),'opening an existing conversation does not overwrite repository identity with the global default')
 })
 
+test('header and review polling are independent; manual review still opens when disabled',async()=>{
+  for(const prefs of [{showCount:false},{headerRefresh:false},{headerSeconds:60}]){
+    const h=harness({prefs}),counter=h.registrations.find(e=>e.options.id==='branchlight-git-changes')
+    h.renderNode(()=>counter.component({sessionId:'s'}));await tick()
+    assert.deepEqual([...h.intervals.values()],prefs.headerSeconds?[60000]:[])
+    if(!prefs.headerSeconds)assert.equal(h.calls.length,0)
+  }
+  for(const reviewRefresh of [true,false]){
+    const h=harness({prefs:{reviewRefresh,reviewSeconds:30}}),review=h.registrations.find(e=>e.options.name==='sidebar.right.pane.tab')
+    h.renderNode(()=>review.component({sessionId:'s',useTabInfo:()=>({tab:{actions:{}}})}));await tick()
+    assert.deepEqual([...h.intervals.values()],reviewRefresh?[30000]:[])
+    assert(button(h.tree,'src/app.js'))
+  }
+})
+
+test('merge, stash and push preferences change defaults but do not execute actions',async()=>{
+  const h=harness({prefs:{mergeMode:'no-ff',includeUntracked:true,remote:'upstream'}})
+  h.status.upstream='gitee/main';h.render();await tick()
+  await button(h.tree,'push').props.onClick();assert(buttonContaining(h.tree,'✓ gitee'))
+  button(h.tree,'cancel').props.onClick();await button(h.tree,'branches').props.onClick()
+  button(h.tree,'feature').props.onClick();assert.equal(button(h.tree,'no-ff').props.className,'active')
+  buttonContaining(h.tree,'← back').props.onClick();await button(h.tree,'stashTab').props.onClick()
+  button(h.tree,'saveStash').props.onClick();assert(textOf(h.tree).includes('include'))
+  assert(!h.calls.some(c=>['push','merge','stash'].includes(c.action)))
+})
+
 test('Git tab shows the active session change count and refreshes its label',async()=>{
   const h=harness()
   const counter=h.registrations.find(entry=>entry.options.id==='branchlight-git-changes')
@@ -643,6 +795,19 @@ test('PR tab lists pull requests and CI checks, then analyzes a failed check aft
   const analysis=h.calls.find(call=>call.action==='ciAnalyze')
   assert.equal(analysis.value,'12');assert.equal(analysis.name,'tests');assert(analysis.language)
   assert(textOf(h.tree).includes('Likely cause: assertion mismatch.')&&textOf(h.tree).includes('prAnalysisFor #12'))
+})
+
+test('PR and CI receive their own confirmed prompts, not unrelated settings',async()=>{
+  const h=harness({prefs:{language:'en',prDraftPrompt:'Outline',prTemplate:'## Changes',ciAnalyzePrompt:'Identify causes',excludePatterns:'private/*'}})
+  h.render();await tick();await button(h.tree,'pr').props.onClick()
+  button(h.tree,'useTemplate').props.onClick();assert(button(h.tree,'useTemplate').props.disabled)
+  for(const [label,action] of [['prAiDraft','prDraft'],['prAiAnalyze','ciAnalyze']]){
+    button(h.tree,label).props.onClick();await button(h.tree,'confirm · '+action).props.onClick()
+    const req=h.calls.find(c=>c.action===action);assert.equal(req.language,'en')
+    assert.equal(req.prompt,action==='prDraft'?'Outline':'Identify causes')
+    assert.equal(req.template,action==='prDraft'?'## Changes':undefined)
+    assert.equal(req.excludePatterns,action==='prDraft'?'private/*':undefined)
+  }
 })
 
 test('AI drafts PR fields without creating a PR and creation requires confirmation',async()=>{
@@ -827,12 +992,388 @@ test('removing a worktree requires typing the branch name and keeps the branch',
   await button(h.tree,'cancel').props.onClick();await tick()
 })
 
+test('PR preferences set default scope, remote, base priority, draft mode and CI folding',async()=>{
+  const h=harness({prefs:{prScope:'all',prCreationMode:'draft',prBase:'master',prBaseCustom:'release/next',prRemote:'upstream',prExpandFailures:false},prBaseBranches:['develop','master','release','release/next'],prDefaultBranch:'main'})
+  Object.assign(h.status,{upstream:'gitee/main'})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'pr').props.onClick();await tick()
+  const overviews=()=>h.calls.filter(call=>call.action==='prOverview')
+  assert.deepEqual(overviews().map(call=>[call.remote,call.mode]),[['gitee','all']],'entering PR uses the upstream-matching remote and the prScope default')
+  assert.equal(button(h.tree,'prAllOpen').props.className,'active')
+  assert.equal(button(h.tree,'prThisBranch').props.className,'')
+  const baseSelect=selectByLabel(h.tree,'prTarget')
+  assert.equal(baseSelect.props.value,'release/next','an offered custom base wins over prBase')
+  const offered=Array.from(baseSelect.props.children).map(option=>option.props.value)
+  assert(!offered.includes('main'),'the current branch is never offered as a PR base')
+  assert(offered.includes('develop')&&offered.includes('master')&&offered.includes('release')&&offered.includes('release/next'))
+  assert.equal(checkboxFor(h.tree,'prDraftMode').props.checked,true,'draft creation is checked when prCreationMode is draft')
+  const failed=detailsBySummary(h.tree,'prChecksCount{"count":2}')
+  const succeeded=detailsBySummary(h.tree,'prChecksCount{"count":1}')
+  assert(failed&&succeeded)
+  assert.equal(failed.props.open,false,'prExpandFailures=false keeps failed CI collapsed')
+  assert.equal(succeeded.props.open,false,'successful CI stays collapsed')
+  const failedKey=failed.props.key
+  h.setPrefs({prExpandFailures:true})
+  const reopened=detailsBySummary(h.tree,'prChecksCount{"count":2}')
+  assert.equal(reopened.props.open,true,'failed CI expands when prExpandFailures becomes true')
+  assert.notEqual(reopened.props.key,failedKey,'the details key includes the preference so it remounts')
+  assert.equal(detailsBySummary(h.tree,'prChecksCount{"count":1}').props.open,false)
+  h.setPrefs({prExpandFailures:false})
+  assert.equal(detailsBySummary(h.tree,'prChecksCount{"count":2}').props.open,false)
+  h.setPrefs({prScope:'branch',prCreationMode:'ready',prBase:'master',prBaseCustom:'  '})
+  await tick()
+  assert.deepEqual([overviews().at(-1).remote,overviews().at(-1).mode],['gitee','branch'],'preference changes reload the list with the new scope')
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'master','blank custom base falls back to an offered prBase')
+  assert.equal(checkboxFor(h.tree,'prDraftMode').props.checked,false)
+  h.setPrefs({prScope:'all',prBase:'develop',prBaseCustom:'  release  '})
+  await tick()
+  assert.equal(overviews().at(-1).mode,'all')
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'release','whitespace around a custom base is trimmed')
+})
+
+test('PR remote and base preferences fall back to existing resolution when unavailable',async()=>{
+  const h=harness({prefs:{prRemote:'origin',prBase:'auto'}})
+  Object.assign(h.status,{upstream:'gitee/main'})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'pr').props.onClick();await tick()
+  const lastOverview=()=>h.calls.filter(call=>call.action==='prOverview').at(-1)
+  assert.equal(lastOverview().remote,'origin','origin preference wins when origin exists')
+  h.setPrefs({prRemote:'upstream'});await tick()
+  assert.equal(lastOverview().remote,'gitee','upstream preference matches the current branch upstream remote')
+  Object.assign(h.status,{upstream:'other/main'})
+  await button(h.tree,'refresh').props.onClick();await tick()
+  assert.equal(lastOverview().remote,'origin','an unmatched upstream preference falls back to origin')
+  Object.assign(h.status,{upstream:'upstream/main',remotes:['gitee','upstream']})
+  await button(h.tree,'refresh').props.onClick();await tick()
+  assert.equal(lastOverview().remote,'upstream')
+  h.setPrefs({prRemote:'origin'});await tick()
+  assert.equal(lastOverview().remote,'upstream','a missing origin falls back to the upstream match')
+  Object.assign(h.status,{upstream:'',remotes:['gitee']})
+  await button(h.tree,'refresh').props.onClick();await tick()
+  assert.equal(lastOverview().remote,'gitee','without upstream or origin the first remote is used')
+  const platform=harness({prefs:{prBase:'auto'},prBaseBranches:['develop','main'],prDefaultBranch:'main'})
+  Object.assign(platform.status,{branch:'feature',upstream:'origin/feature'})
+  platform.renderConversation('local-session');await tick()
+  await button(platform.tree,'pr').props.onClick();await tick()
+  const platformSelect=selectByLabel(platform.tree,'prTarget')
+  assert.equal(platformSelect.props.value,'main','the platform default branch wins over the first offered branch')
+  assert(!Array.from(platformSelect.props.children).map(option=>option.props.value).includes('feature'),'the current branch is excluded from the platform default too')
+  const first=harness({prBaseBranches:['develop','release'],prDefaultBranch:'main'})
+  first.renderConversation('local-session');await tick()
+  await button(first.tree,'pr').props.onClick();await tick()
+  assert.equal(selectByLabel(first.tree,'prTarget').props.value,'develop','with no match the first offered base is used')
+})
+
+test('PR user selections survive refresh and reset to preference defaults after remote change or creation',async()=>{
+  const h=harness({prefs:{prScope:'branch',prCreationMode:'ready',prBase:'auto'},prBaseBranches:['develop','master','release'],prDefaultBranch:'main'})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'pr').props.onClick();await tick()
+  const overviews=()=>h.calls.filter(call=>call.action==='prOverview')
+  assert.deepEqual([overviews()[0].remote,overviews()[0].mode],['origin','branch'])
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'develop')
+  assert.equal(checkboxFor(h.tree,'prDraftMode').props.checked,false)
+  await button(h.tree,'prAllOpen').props.onClick();await tick()
+  assert.equal(overviews().at(-1).mode,'all','scope switch reloads with the user selection')
+  inputByLabel(h.tree,'prTitleField').props.onChange({target:{value:'Switch me'}})
+  selectByLabel(h.tree,'prRemote').props.onChange({target:{value:'gitee'}});await tick()
+  assert.equal(overviews().at(-1).remote,'gitee','remote switch reloads with the selected remote')
+  assert.equal(inputByLabel(h.tree,'prTitleField').props.value,'','remote switch resets the title')
+  selectByLabel(h.tree,'prTarget').props.onChange({target:{value:'release'}})
+  checkboxFor(h.tree,'prDraftMode').props.onChange({target:{checked:true}})
+  inputByLabel(h.tree,'prTitleField').props.onChange({target:{value:'Keep me'}})
+  await button(h.tree,'refresh').props.onClick();await tick()
+  assert.equal(overviews().at(-1).remote,'gitee','manual remote survives a list refresh')
+  assert.equal(overviews().at(-1).mode,'all','manual scope survives a list refresh')
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'release','manual base survives a list refresh')
+  assert.equal(checkboxFor(h.tree,'prDraftMode').props.checked,true,'manual draft choice survives a list refresh')
+  assert.equal(inputByLabel(h.tree,'prTitleField').props.value,'Keep me')
+  await button(h.tree,'prThisBranch').props.onClick();await tick()
+  assert.equal(overviews().at(-1).mode,'branch')
+  h.setPrefs({prScope:'all'});await tick()
+  assert.equal(overviews().at(-1).mode,'all','changing prScope applies the new default over the manual choice')
+  assert.equal(overviews().at(-1).remote,'gitee','changing prScope keeps the manual remote')
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'release','changing prScope keeps the manual base')
+  assert.equal(checkboxFor(h.tree,'prDraftMode').props.checked,true,'changing prScope keeps the manual draft choice')
+  h.setPrefs({prRemote:'origin'});await tick()
+  assert.equal(overviews().at(-1).remote,'origin','changing prRemote applies the new default remote')
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'develop','an effective remote change resets the form to preference defaults')
+  assert.equal(checkboxFor(h.tree,'prDraftMode').props.checked,false)
+  assert.equal(inputByLabel(h.tree,'prTitleField').props.value,'')
+  h.setPrefs({prBase:'master'});await tick()
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'master','changing prBase applies the new default target')
+  selectByLabel(h.tree,'prTarget').props.onChange({target:{value:'develop'}})
+  checkboxFor(h.tree,'prDraftMode').props.onChange({target:{checked:true}})
+  inputByLabel(h.tree,'prTitleField').props.onChange({target:{value:'Ready PR'}})
+  await button(h.tree,'prCreate').props.onClick()
+  assert(textOf(h.tree).includes('prCreateConfirmHint'))
+  assert(!h.calls.some(call=>call.action==='prCreate'),'creation still needs confirmation')
+  await button(h.tree,'confirm · prCreate').props.onClick();await tick()
+  const created=h.calls.find(call=>call.action==='prCreate')
+  assert.equal(created.base,'develop','creation uses the manually selected base')
+  assert.equal(created.mode,'draft','creation uses the manually checked draft mode')
+  assert.equal(selectByLabel(h.tree,'prTarget').props.value,'master','successful creation returns the base to the preference default')
+  assert.equal(checkboxFor(h.tree,'prDraftMode').props.checked,false,'successful creation returns the draft checkbox to the preference default')
+  assert.equal(inputByLabel(h.tree,'prTitleField').props.value,'')
+  const draft=harness({prefs:{prCreationMode:'draft'}})
+  draft.renderConversation('local-session');await tick()
+  await button(draft.tree,'pr').props.onClick();await tick()
+  assert.equal(checkboxFor(draft.tree,'prDraftMode').props.checked,true)
+  checkboxFor(draft.tree,'prDraftMode').props.onChange({target:{checked:false}})
+  assert.equal(checkboxFor(draft.tree,'prDraftMode').props.checked,false)
+  draft.setPrefs({prCreationMode:'ready'});await tick()
+  assert.equal(checkboxFor(draft.tree,'prDraftMode').props.checked,false)
+  draft.setPrefs({prCreationMode:'draft'});await tick()
+  assert.equal(checkboxFor(draft.tree,'prDraftMode').props.checked,true,'changing prCreationMode updates the draft checkbox default')
+})
+
+test('PR preference changes wait for an open confirmation before reloading with the new default',async()=>{
+  const h=harness({prefs:{prScope:'branch',prRemote:'auto'}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'pr').props.onClick();await tick()
+  inputByLabel(h.tree,'prTitleField').props.onChange({target:{value:'Prepared title'}})
+  await button(h.tree,'prCreate').props.onClick()
+  assert(textOf(h.tree).includes('prCreateConfirmHint'))
+  const overviews=()=>h.calls.filter(call=>call.action==='prOverview')
+  const before=overviews().length
+  h.setPrefs({prScope:'all'});await tick()
+  assert.equal(overviews().length,before,'no reload interrupts an open confirmation')
+  assert(textOf(h.tree).includes('prCreateConfirmHint'),'the confirmation remains available')
+  await button(h.tree,'cancel').props.onClick();await tick();await tick()
+  assert.equal(overviews().at(-1).mode,'all','the deferred preference change reloads after closing the confirmation')
+  assert.equal(inputByLabel(h.tree,'prTitleField').props.value,'Prepared title','a scope change keeps the draft while updating the list mode')
+})
+
+test('worktree name prefix combines with the suffix for validation, preview and creation',async()=>{
+  const h=harness({prefs:{wtNamePrefix:'wip-'}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  const nameInput=()=>inputByLabel(h.tree,'wtName')
+  assert.equal(nameInput().props.maxLength,44,'input maxLength leaves room for the prefix')
+  assert(attr(h.tree,'data-wt-prefix','wip-'),'the current prefix is shown beside the input')
+  nameInput().props.onChange({target:{value:'Feature_1'}})
+  assert(textOf(h.tree).includes('wtNameInvalid')&&button(h.tree,'wtCreate').props.disabled)
+  nameInput().props.onChange({target:{value:'a'.repeat(45)}})
+  assert(textOf(h.tree).includes('wtNameInvalid'),'prefix plus suffix above 48 characters is rejected')
+  nameInput().props.onChange({target:{value:'a'.repeat(44)}})
+  assert(!textOf(h.tree).includes('wtNameInvalid'),'a combined length of 48 is accepted')
+  nameInput().props.onChange({target:{value:' feature-login '}})
+  const preview=textOf(h.tree)
+  assert(preview.includes('wip-feature-login')&&preview.includes('C:/sample.worktrees/wip-feature-login'),'preview shows the final branch name and path')
+  await button(h.tree,'wtCreate').props.onClick()
+  const confirmText=textOf(h.tree)
+  assert(confirmText.includes('wtFinalName · wip-feature-login'),'confirmation shows the final branch name')
+  assert(confirmText.includes('C:/sample.worktrees/wip-feature-login'),'confirmation shows the final path')
+  assert(!h.calls.some(call=>call.action==='wtCreate'),'creation waits for confirmation')
+  await button(h.tree,'confirm · wtCreate').props.onClick();await tick()
+  const created=h.calls.find(call=>call.action==='wtCreate')
+  assert.equal(created.name,'wip-feature-login','wtCreate uses the final branch name')
+  assert(!('directory' in created),'an empty default directory keeps the old request shape')
+  assert.equal(inputByLabel(h.tree,'wtName').props.value,'','only the suffix input is cleared after success')
+  assert(attr(h.tree,'data-wt-prefix','wip-'),'the prefix preference stays visible')
+  assert(cardOf(h.tree,'C:/sample.worktrees/wip-feature-login'),'the new worktree appears with the final name')
+  button(h.tree,'wtPromptDismiss').props.onClick()
+  const normalized=harness({prefs:{wtNamePrefix:'Bad-'}})
+  normalized.renderConversation('local-session');await tick()
+  await button(normalized.tree,'worktrees').props.onClick();await tick()
+  assert(attr(normalized.tree,'data-wt-prefix',''),'an invalid stored prefix falls back to no prefix')
+  inputByLabel(normalized.tree,'wtName').props.onChange({target:{value:'feature-login'}})
+  assert(!button(normalized.tree,'wtCreate').props.disabled&&!textOf(normalized.tree).includes('wtPrefixInvalid'),'valid names are not blocked by an ignored invalid prefix')
+})
+
+test('creating a worktree shows a non-blocking switch prompt that requires the usual confirmation',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  inputByLabel(h.tree,'wtName').props.onChange({target:{value:'feature-login'}})
+  await button(h.tree,'wtCreate').props.onClick()
+  await button(h.tree,'confirm · wtCreate').props.onClick();await tick()
+  assert(h.wtState.trees.some(tree=>tree.id==='C:/sample.worktrees/feature-login'))
+  assert(cardOf(h.tree,'C:/sample.worktrees/feature-login'))
+  const prompt=attr(h.tree,'data-wt-prompt','feature-login')
+  assert(prompt,'the worktrees page shows the switch prompt')
+  assert(textOf(prompt).includes('wtPromptSwitch{"branch":"feature-login"}'),'the prompt names the created branch')
+  const promptAction=button(prompt,'wtPromptAction'),dismiss=button(prompt,'wtPromptDismiss')
+  assert(promptAction&&dismiss,'the prompt has switch and not-now buttons')
+  assert(!h.calls.some(call=>call.action==='wtSwitch'),'creation never switches automatically')
+  assert.equal(h.wtState.workspace,'C:/sample','the session directory is unchanged before confirmation')
+  await promptAction.props.onClick()
+  const confirmText=textOf(h.tree)
+  assert(confirmText.includes('wtSwitchHint')&&confirmText.includes('main → feature-login'),'clicking switch opens the existing secondary confirmation')
+  assert(!h.calls.some(call=>call.action==='wtSwitch'),'the prompt still requires confirmation')
+  const snapshot=h.wtState.snapshot
+  assert.notEqual(snapshot,'wt-snapshot-1','the refreshed list advanced the snapshot')
+  await button(h.tree,'confirm · wtSwitch').props.onClick();await tick()
+  const switched=h.calls.find(call=>call.action==='wtSwitch')
+  assert(switched,'the switch is sent only after confirmation')
+  assert.equal(switched.value,'C:/sample.worktrees/feature-login')
+  assert.equal(switched.snapshot,snapshot,'the switch uses the refreshed wtList snapshot')
+  assert(!('directory' in switched),'switching never sends a directory')
+  assert.equal(h.wtState.workspace,'C:/sample.worktrees/feature-login')
+})
+
+test('worktree switch prompt is cleared by dismiss or refresh and hidden when disabled or stale',async()=>{
+  const create=async h=>{
+    h.renderConversation('local-session');await tick()
+    await button(h.tree,'worktrees').props.onClick();await tick()
+    inputByLabel(h.tree,'wtName').props.onChange({target:{value:'prompted'}})
+    await button(h.tree,'wtCreate').props.onClick()
+    await button(h.tree,'confirm · wtCreate').props.onClick();await tick()
+  }
+  const dismiss=harness();await create(dismiss)
+  assert(attr(dismiss.tree,'data-wt-prompt','prompted'))
+  button(attr(dismiss.tree,'data-wt-prompt','prompted'),'wtPromptDismiss').props.onClick()
+  assert(!attr(dismiss.tree,'data-wt-prompt','prompted'),'not now dismisses the prompt')
+  assert(!dismiss.calls.some(call=>call.action==='wtSwitch'))
+  const refresh=harness();await create(refresh)
+  assert(attr(refresh.tree,'data-wt-prompt','prompted'))
+  await buttonContaining(refresh.tree,'wtReload').props.onClick();await tick()
+  assert(!attr(refresh.tree,'data-wt-prompt','prompted'),'refreshing the worktree list clears the prompt')
+  assert(refresh.calls.filter(call=>call.action==='wtList').length>=3,'refresh reloads wtList again')
+  const off=harness({prefs:{wtPromptSwitch:false}});await create(off)
+  assert(!attr(off.tree,'data-wt-prompt','prompted'),'wtPromptSwitch=false shows no prompt')
+  assert(!off.calls.some(call=>call.action==='wtSwitch'))
+  const hidden=harness();await create(hidden)
+  hidden.setPrefs({wtPromptSwitch:false})
+  assert(!attr(hidden.tree,'data-wt-prompt','prompted'),'turning the preference off hides the prompt')
+  const missing=harness({wtKeepNewTree:false});await create(missing)
+  assert(!attr(missing.tree,'data-wt-prompt','prompted'),'no prompt appears when the refreshed list has no new tree')
+  assert(!missing.calls.some(call=>call.action==='wtSwitch'))
+})
+
+test('worktree size warnings flag scanned trees over the threshold and can be disabled',async()=>{
+  const mb=1024*1024
+  const h=harness({prefs:{wtSizeWarningMb:512}})
+  h.wtState.scanBytes={feature:512*mb,'locked-branch':1024*mb,'missing-branch':5*1024*mb}
+  h.wtState.trees.push({id:'C:/sample.worktrees/missing',path:'C:/sample.worktrees/missing',branch:'missing-branch',head:'f'.repeat(40),main:false,current:false,locked:false,missing:true,dirty:false,bound:0,canSwitch:false,canRemove:false,canTransfer:false,removeReason:'',transferReason:'',bytes:0,partial:false,ahead:0})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  assert(!textOf(h.tree).includes('wtSizeOver'),'no badge before scanning')
+  assert(!textOf(h.tree).includes('wtSizeSummary'),'no summary before scanning')
+  await button(h.tree,'wtScan').props.onClick();await tick()
+  assert(!('directory' in h.calls.filter(call=>call.action==='wtScan').at(-1)),'empty default directory is omitted from wtScan')
+  const feature=cardOf(h.tree,'C:/sample.worktrees/feature')
+  const locked=cardOf(h.tree,'C:/sample.worktrees/locked')
+  const missing=cardOf(h.tree,'C:/sample.worktrees/missing')
+  assert(textOf(feature).includes('wtSizeOver'),'a tree at exactly the threshold is flagged')
+  assert(textOf(locked).includes('wtSizeOver'))
+  assert(!textOf(missing).includes('wtSizeOver'),'missing trees are never flagged')
+  assert(textOf(h.tree).includes('wtSizeSummary{"count":2}'),'the top summary counts non-missing trees at or above the threshold')
+  h.setPrefs({wtSizeWarningMb:0})
+  assert(!textOf(h.tree).includes('wtSizeOver'),'threshold 0 disables badges')
+  assert(!textOf(h.tree).includes('wtSizeSummary'),'threshold 0 disables the summary')
+  const below=harness({prefs:{wtSizeWarningMb:2048}})
+  below.wtState.scanBytes={feature:2*mb,'locked-branch':1024*mb}
+  below.renderConversation('local-session');await tick()
+  await button(below.tree,'worktrees').props.onClick();await tick()
+  await button(below.tree,'wtScan').props.onClick();await tick()
+  assert(!textOf(below.tree).includes('wtSizeOver')&&!textOf(below.tree).includes('wtSizeSummary'),'trees below the threshold are not flagged')
+})
+
+test('default worktree directory is sent only to list, scan and create and is frozen into confirmation',async()=>{
+  const h=harness({prefs:{wtDefaultDir:'  D:/worktrees  '}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  const lists=()=>h.calls.filter(call=>call.action==='wtList')
+  assert.equal(lists().at(-1).directory,'D:/worktrees','wtList sends the trimmed default directory')
+  assert.equal(h.wtState.createPrefix,'D:/worktrees/')
+  inputByLabel(h.tree,'wtName').props.onChange({target:{value:'feature-one'}})
+  assert(textOf(h.tree).includes('D:/worktrees/feature-one'),'preview uses the createPrefix returned for the directory')
+  await button(h.tree,'wtCreate').props.onClick()
+  assert(textOf(h.tree).includes('D:/worktrees/feature-one'),'confirmation shows the frozen path')
+  const listCount=lists().length
+  h.setPrefs({wtDefaultDir:'E:/trees'})
+  await tick()
+  assert(textOf(h.tree).includes('D:/worktrees/feature-one'),'changing the preference keeps the open confirmation path')
+  assert.equal(lists().length,listCount,'no automatic reload happens while a confirmation is open')
+  await button(h.tree,'confirm · wtCreate').props.onClick();await tick()
+  const created=h.calls.find(call=>call.action==='wtCreate')
+  assert.equal(created.name,'feature-one')
+  assert.equal(created.directory,'D:/worktrees','wtCreate sends the directory frozen at confirmation time')
+  assert.equal(created.snapshot,'wt-snapshot-1')
+  const afterList=lists().at(-1)
+  assert.equal(afterList.directory,'E:/trees','refreshing after creation uses the current preference')
+  assert.equal(h.wtState.createPrefix,'E:/trees/')
+  assert(cardOf(h.tree,'D:/worktrees/feature-one'),'the tree was created in the frozen directory')
+  assert(attr(h.tree,'data-wt-prompt','feature-one'))
+  button(h.tree,'wtPromptDismiss').props.onClick()
+  await button(h.tree,'wtScan').props.onClick();await tick()
+  assert.equal(h.calls.filter(call=>call.action==='wtScan').at(-1).directory,'E:/trees','wtScan sends the current default directory')
+  await ariaButton(h.tree,'wtTransfer · feature').props.onClick()
+  await button(h.tree,'confirm · wtTransfer').props.onClick();await tick()
+  const transfer=h.calls.find(call=>call.action==='wtTransfer')
+  assert(transfer&&!('directory' in transfer),'transfer never sends a directory')
+  await ariaButton(h.tree,'wtRemove · feature').props.onClick()
+  field(h.tree,'type').props.onChange({target:{value:'feature'}})
+  await button(h.tree,'confirm · wtRemove').props.onClick();await tick()
+  const removed=h.calls.find(call=>call.action==='wtRemove')
+  assert(removed&&!('directory' in removed),'removal never sends a directory')
+})
+
+test('changing the default worktree directory reloads preview only while idle on the worktrees page',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  const lists=()=>h.calls.filter(call=>call.action==='wtList')
+  const before=lists().length
+  assert(!('directory' in lists().at(-1)),'blank default directory is omitted')
+  h.setPrefs({wtDefaultDir:'D:/wt'});await tick()
+  assert.equal(lists().length,before+1,'changing wtDefaultDir reloads wtList on the worktrees page')
+  assert.equal(lists().at(-1).directory,'D:/wt')
+  inputByLabel(h.tree,'wtName').props.onChange({target:{value:'preview-one'}})
+  assert(textOf(h.tree).includes('D:/wt/preview-one'),'the preview picks up the new directory prefix')
+  h.setPrefs({wtDefaultDir:''});await tick()
+  assert(!('directory' in lists().at(-1)),'clearing the preference omits directory again')
+  assert(textOf(h.tree).includes('C:/sample.worktrees/preview-one'))
+  const away=harness();away.renderConversation('local-session');await tick()
+  away.setPrefs({wtDefaultDir:'D:/other'})
+  assert.equal(away.calls.filter(call=>call.action==='wtList').length,0,'no reload happens outside the worktrees page')
+  const stale=harness();stale.renderConversation('local-session');await tick()
+  await button(stale.tree,'worktrees').props.onClick();await tick()
+  inputByLabel(stale.tree,'wtName').props.onChange({target:{value:'after-cancel'}})
+  await button(stale.tree,'wtCreate').props.onClick()
+  stale.setPrefs({wtDefaultDir:'F:/later'})
+  await tick()
+  assert(textOf(stale.tree).includes('C:/sample.worktrees/after-cancel'),'an open confirmation keeps its frozen path')
+  await button(stale.tree,'cancel').props.onClick();await tick()
+  assert.equal(stale.calls.filter(call=>call.action==='wtList').at(-1).directory,'F:/later','returning from an open confirmation reloads with the current preference')
+  assert(textOf(stale.tree).includes('F:/later/after-cancel'),'the preview catches up after cancel')
+})
+
+test('invalid default worktree directory falls back to listed trees with a warning and disables creation',async()=>{
+  const h=harness({prefs:{wtDefaultDir:'relative\\\\trees'}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  const lists=()=>h.calls.filter(call=>call.action==='wtList')
+  assert(!('directory' in lists().at(-1)),'invalid directory is not sent for listing')
+  assert(cardOf(h.tree,'C:/sample'),'existing trees remain visible')
+  assert(attr(h.tree,'data-wt-dir-invalid',''),'the worktrees page explains the invalid directory')
+  inputByLabel(h.tree,'wtName').props.onChange({target:{value:'feature-one'}})
+  assert(button(h.tree,'wtCreate').props.disabled,'creation is disabled until the directory is fixed')
+  h.setPrefs({wtDefaultDir:'D:/valid-trees'});await tick()
+  assert.equal(lists().at(-1).directory,'D:/valid-trees','fixing the directory reloads the list with it')
+  assert(!attr(h.tree,'data-wt-dir-invalid',''))
+  assert(!button(h.tree,'wtCreate').props.disabled,'creation becomes available for a valid directory')
+})
+
+test('a directory rejected by the host is attempted once and recovers when the preference changes',async()=>{
+  const bad='D:/bad/../..'
+  const h=harness({wtRejectDirectory:{[bad]:'工作树存放目录不能是根目录。'},prefs:{}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'worktrees').props.onClick();await tick()
+  h.setPrefs({wtDefaultDir:bad});await tick();await tick();await tick()
+  const attempts=()=>h.calls.filter(call=>call.action==='wtList'&&call.directory===bad)
+  assert.equal(attempts().length,1,'a rejected directory does not retry on every busy transition')
+  assert(textOf(h.tree).includes('wtDirInvalid'),'the host directory error is mapped to the localized warning')
+  h.setPrefs({wtDefaultDir:'D:/good'});await tick();await tick()
+  assert.equal(h.calls.filter(call=>call.action==='wtList'&&call.directory==='D:/good').length,1)
+  assert(cardOf(h.tree,'C:/sample'))
+  assert(!textOf(h.tree).includes('wtDirInvalid'))
+})
+
 test('worktree labels ship in both Chinese and English',()=>{
   const h=harness()
   for(const lang of ['zh','en']){
     const map=h.localeMaps[lang]
     assert(map,'locale map registered for '+lang)
-    for(const key of ['worktrees','wtTitle','wtHint','wtListOnly','wtScan','wtScanNote','wtReload','wtNone','wtCurrent','wtBound','wtLocked','wtMissing','wtDirty','wtPartial','wtDetached','wtAhead','wtBlocked','wtFullRequired','wtCreateTitle','wtName','wtNamePlaceholder','wtNameRule','wtNameInvalid','wtCreatePath','wtCreateHint','wtCreate','wtCreateDone','wtSwitch','wtSwitchDone','wtSwitchHint','wtSwitchIdle','wtNoSwitchReason','wtTransfer','wtTransferDone','wtTransferHint','wtRemove','wtRemoveDone','wtRemoveHint','wtRemoveKeeps']){
+    for(const key of ['worktrees','wtTitle','wtHint','wtListOnly','wtScan','wtScanNote','wtReload','wtNone','wtCurrent','wtBound','wtLocked','wtMissing','wtDirty','wtPartial','wtDetached','wtAhead','wtBlocked','wtFullRequired','wtCreateTitle','wtName','wtNamePlaceholder','wtNameRule','wtNameInvalid','wtPrefixInvalid','wtDirInvalid','wtDirMissingParent','wtDirSymlink','wtDirOverlap','wtDirUnavailable','wtDirCreateFailed','wtCreatePath','wtCreateHint','wtCreate','wtCreateDone','wtSwitch','wtSwitchDone','wtSwitchHint','wtSwitchIdle','wtNoSwitchReason','wtTransfer','wtTransferDone','wtTransferHint','wtRemove','wtRemoveDone','wtRemoveHint','wtRemoveKeeps','wtPrefix','wtFinalName','wtPromptTitle','wtPromptSwitch','wtPromptAction','wtPromptDismiss','wtSizeOver','wtSizeSummary']){
       assert(typeof map[key]==='string'&&map[key].length>0,lang+' '+key)
     }
   }
@@ -844,4 +1385,6 @@ test('worktree labels ship in both Chinese and English',()=>{
   assert(h.localeMaps.zh.wtScanNote.includes('已登记')&&h.localeMaps.zh.wtScanNote.includes('符号链接')&&h.localeMaps.zh.wtScanNote.includes('不会发现未登记目录'))
   assert(h.localeMaps.en.wtScanNote.includes('registered')&&h.localeMaps.en.wtScanNote.includes('symlinks')&&h.localeMaps.en.wtScanNote.includes('does not discover unregistered'))
   assert(h.localeMaps.zh.wtBound.includes('{count}')&&h.localeMaps.en.wtBound.includes('{count}'))
+  assert(h.localeMaps.zh.wtPromptSwitch.includes('{branch}')&&h.localeMaps.en.wtPromptSwitch.includes('{branch}'))
+  assert(h.localeMaps.zh.wtSizeSummary.includes('{count}')&&h.localeMaps.en.wtSizeSummary.includes('{count}'))
 })

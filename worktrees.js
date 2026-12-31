@@ -4,7 +4,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { lstat, mkdir, readdir, realpath } from 'node:fs/promises'
-import { join, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { verifyLinkedRoot } from './repos.js'
 import { withGitLocks } from './git.js'
@@ -16,11 +16,22 @@ const needFull = '当前权限只能查看工作树列表，工作树操作需�
 const nameRule = '分支名格式不正确：需以小写字母开头，仅含小写字母、数字和短横线，且不超过 48 个字符。'
 const removeBlocked = '当前工作树不可移除。'
 const transferBlocked = '当前工作树不可移交。'
+const directoryInvalid = '工作树存放目录无效。'
+const directoryAbsolute = '工作树存放目录必须是绝对路径。'
+const directoryRoot = '工作树存放目录不能是根目录。'
+const directoryOverlap = '工作树存放目录不能等于或位于主工作树或已登记的工作树内。'
+const directoryParent = '工作树存放目录的父目录必须存在且为普通目录。'
+const directoryParentLink = '工作树存放目录的父目录不能是符号链接，且实际路径必须与请求路径一致。'
+const directoryBase = '工作树专属目录不可用：必须是普通目录且不能是符号链接。'
+const directoryBaseLink = '工作树专属目录不可用：实际路径必须与请求路径一致。'
+const directoryCreate = '无法创建工作树专属目录。'
 const actions = new Set(['wtList', 'wtScan', 'wtCreate', 'wtSwitch', 'wtRemove', 'wtTransfer'])
 const writes = new Set(['wtCreate', 'wtSwitch', 'wtRemove', 'wtTransfer'])
+const directoryActions = new Set(['wtList', 'wtScan', 'wtCreate'])
 const markers = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'BISECT_START', 'rebase-merge', 'rebase-apply', 'sequencer']
 const MAX_ENTRIES = 50000
 const MAX_DEPTH = 64
+const MAX_DIRECTORY = 1024
 const check = (ok, message) => { if (!ok) throw Error(message) }
 const isHash = x => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
 const norm = p => process.platform === 'win32' ? p.toLowerCase() : p
@@ -28,6 +39,22 @@ const same = (a, b) => norm(a) === norm(b)
 const sanitize = text => String(text || '').replace(/(https?:\/\/)[^/\s]+@/gi, '$1***@')
 const validName = name => typeof name === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(name)
 const reserved = name => process.platform === 'win32' && /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(name)
+const contains = (parent, child) => {
+  const p = norm(resolve(parent))
+  const c = norm(resolve(child))
+  return c === p || c.startsWith(p.endsWith(sep) ? p : p + sep)
+}
+
+// Resolve the requested base without touching the filesystem: listing must not
+// probe a custom directory, and creation validates it separately under lock.
+function baseDirectory(mainRoot, requested) {
+  if (requested === undefined || requested === '') return `${mainRoot}.worktrees`
+  check(typeof requested === 'string' && requested.length <= MAX_DIRECTORY && !requested.includes('\0'), directoryInvalid)
+  check(isAbsolute(requested), directoryAbsolute)
+  const normalized = resolve(requested)
+  check(!same(normalized, parse(normalized).root), directoryRoot)
+  return normalized
+}
 
 async function info(path) {
   try { return await lstat(path) } catch (e) {
@@ -183,7 +210,7 @@ async function measure(root, signal) {
   return { bytes, partial }
 }
 
-async function buildList(ctx, full, scan, bound, signal) {
+async function buildList(ctx, directory, full, scan, bound, signal) {
   const { cwd, mainRoot, parsed } = ctx
   const mainHeadMeta = isHash(parsed[0].head) ? parsed[0].head : ''
   const entries = []
@@ -330,7 +357,43 @@ async function buildList(ctx, full, scan, bound, signal) {
     })),
   ])).digest('hex')
 
-  return { trees, snapshot, full, createPrefix: `${mainRoot}.worktrees${sep}` }
+  return { trees, snapshot, full, createPrefix: `${directory}${sep}` }
+}
+
+// Checks the base directory without modifying it. Returns true when the base
+// already exists, false when a single non-recursive mkdir is still needed.
+async function inspectBase(ctx, fresh, base, signal) {
+  signal?.throwIfAborted()
+  const trees = new Set()
+  for (const path of [ctx.mainRoot, ctx.cwd, ctx.topRaw]) if (path) trees.add(path)
+  for (const entry of ctx.parsed || []) if (entry.rawPath) trees.add(entry.rawPath)
+  for (const tree of fresh.trees || []) if (tree.path) trees.add(tree.path)
+  for (const path of trees) check(!contains(path, base), directoryOverlap)
+
+  const parent = dirname(base)
+  const parentStat = await info(parent)
+  check(parentStat && parentStat.isDirectory() && !parentStat.isSymbolicLink(), directoryParent)
+  let parentReal
+  try { parentReal = await realpath(parent) } catch { signal?.throwIfAborted(); throw Error(directoryParent) }
+  check(same(parentReal, parent), directoryParentLink)
+
+  const existing = await info(base)
+  if (!existing) return false
+  check(existing.isDirectory() && !existing.isSymbolicLink(), directoryBase)
+  let baseReal
+  try { baseReal = await realpath(base) } catch { signal?.throwIfAborted(); throw Error(directoryBase) }
+  check(same(baseReal, base), directoryBaseLink)
+  return true
+}
+
+async function createBase(base, signal) {
+  try { await mkdir(base) } catch (e) { if (e.code !== 'EEXIST') throw Error(directoryCreate) }
+  const stat = await info(base)
+  check(stat && stat.isDirectory() && !stat.isSymbolicLink(), directoryBase)
+  let baseReal
+  try { baseReal = await realpath(base) } catch { signal?.throwIfAborted(); throw Error(directoryBase) }
+  check(same(baseReal, base), directoryBaseLink)
+  signal?.throwIfAborted()
 }
 
 async function assertOwned(ctx, tree, signal) {
@@ -353,18 +416,23 @@ export async function worktrees(root, request, options = {}) {
   const { signal, full = false, bound = () => 0, switchTo, guard = () => {} } = options
   signal?.throwIfAborted()
   const { action, snapshot, value, name } = request || {}
+  const requestedDirectory = request?.directory
   check(typeof action === 'string' && actions.has(action), 'Invalid or unsupported worktree request')
+  if (requestedDirectory !== undefined && !directoryActions.has(action)) throw Error('Invalid or unsupported Git request')
   const isFull = full === true
   check(isFull || action === 'wtList', needFull)
   const read = !writes.has(action)
 
   if (read) {
     const initial = await context(root, signal, isFull)
+    const directory = baseDirectory(initial.mainRoot, requestedDirectory)
     return enqueue(initial.commonDir, async () => {
       signal?.throwIfAborted()
       const ctx = await context(root, signal, isFull)
       check(same(ctx.commonDir, initial.commonDir), stale)
-      return buildList(ctx, isFull, action === 'wtScan', bound, signal)
+      const current = baseDirectory(ctx.mainRoot, requestedDirectory)
+      check(same(current, directory), stale)
+      return buildList(ctx, current, isFull, action === 'wtScan', bound, signal)
     })
   }
 
@@ -378,7 +446,7 @@ export async function worktrees(root, request, options = {}) {
   }
 
   const initial = await context(root, signal, true)
-  const worktreeDir = `${initial.mainRoot}.worktrees`
+  const worktreeDir = baseDirectory(initial.mainRoot, requestedDirectory)
   const lockPaths = [initial.cwd, initial.mainRoot]
   if (action === 'wtCreate') lockPaths.push(`${worktreeDir}${sep}${name}`)
   else lockPaths.push(value)
@@ -388,19 +456,14 @@ export async function worktrees(root, request, options = {}) {
     guard()
     const ctx = await context(root, signal, true)
     check(same(ctx.commonDir, initial.commonDir), stale)
-    const fresh = await buildList(ctx, true, false, bound, signal)
+    const directory = baseDirectory(ctx.mainRoot, requestedDirectory)
+    check(same(directory, worktreeDir), stale)
+    const fresh = await buildList(ctx, directory, true, false, bound, signal)
     check(fresh.snapshot === snapshot, stale)
 
     if (action === 'wtCreate') {
-      const target = `${worktreeDir}${sep}${name}`
-      const existingPrefix = await info(worktreeDir)
-      if (existingPrefix) {
-        check(existingPrefix.isDirectory() && !existingPrefix.isSymbolicLink() && same(await realpath(worktreeDir), worktreeDir), '工作树专属目录不可用。')
-      } else {
-        try { await mkdir(worktreeDir) } catch (e) { if (e.code !== 'EEXIST') throw Error('无法创建工作树专属目录。') }
-        const stat = await lstat(worktreeDir).catch(() => null)
-        if (!stat || !stat.isDirectory() || stat.isSymbolicLink() || !same(await realpath(worktreeDir), worktreeDir)) throw Error('工作树专属目录不可用。')
-      }
+      const baseExists = await inspectBase(ctx, fresh, directory, signal)
+      const target = `${directory}${sep}${name}`
       check(!(await info(target)), '目标目录已存在，不能覆盖。')
       const ref = `refs/heads/${name}`
       const format = await gitRaw(ctx.mainRoot, ['check-ref-format', ref], signal)
@@ -411,7 +474,15 @@ export async function worktrees(root, request, options = {}) {
       check(currentTree && isHash(currentTree.head), '当前仓库还没有可用的提交。')
       const head = await gitRaw(ctx.cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], signal)
       check(head.code === 0 && isHash(head.out.trim()) && head.out.trim() === currentTree.head, stale)
+      if (!baseExists) {
+        guard()
+        await createBase(directory, signal)
+        check(await inspectBase(ctx, fresh, directory, signal), directoryBase)
+      }
       check(!(await info(target)), '目标目录已存在，不能覆盖。')
+      guard()
+      signal?.throwIfAborted()
+      check(await inspectBase(ctx, fresh, directory, signal), directoryBase)
       guard()
       signal?.throwIfAborted()
       const added = await gitRaw(ctx.cwd, ['worktree', 'add', '-b', name, target, currentTree.head], signal, 120000)

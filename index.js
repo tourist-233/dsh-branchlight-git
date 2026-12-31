@@ -1,6 +1,7 @@
 import { operate } from './git.js'
 import { repositories, resolveRepo, clone } from './repos.js'
 import { identity } from './identity.js'
+import { settingsActions, settings } from './settings/host.js'
 import { draft } from './draft.js'
 import { lastTurnChanges, lastTurnDiff } from './lastturn.js'
 import { collab, COLLAB_ACTIONS } from './collab.js'
@@ -14,15 +15,21 @@ export const inject = ['connection', 'webServer', 'sessions', 'workingDirectory'
 const endpoint = 'branchlight-git/operate'
 const treeReads = ['wtList','wtScan']
 const treeWrites = ['wtCreate','wtSwitch','wtRemove','wtTransfer']
+const directoryActions = ['wtList','wtScan','wtCreate']
 const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList','branchDiff','lastTurnChanges','lastTurnDiff',...treeReads]
-const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager','accountStore']
 const sessionAccount = ['identity','identitySave']
-const globalAccount = ['githubAccounts','githubLogin','githubLogout','credentialManager','accountStore','globalIdentity','globalIdentitySave','environmentInfo','defaultBranch','defaultBranchSave']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','checkDivergence','rebasePush','stash','pop','tag','pushTag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
-const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host','title','body','base','branch']
-const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace']
+const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host','title','body','base','branch','prompt','template','excludePatterns','directory']
+const stringLimits = { body:65536, prompt:2000, template:2000, excludePatterns:1000, directory:1024 }
+const aiFields = ['prompt','template','excludePatterns','conventional','stagedOnly']
+const aiActions = {
+  draft: ['prompt','template','excludePatterns','conventional','stagedOnly'],
+  prDraft: ['prompt','template','excludePatterns'],
+  ciAnalyze: ['prompt'],
+}
+const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace','conventional','stagedOnly']
 
 async function editFile(root,path) {
   if (process.platform!=='win32' || !path || path.includes(':') || path.includes('\\') || path.split('/').some(s=>!s || s==='..' || s.toLowerCase()==='.git')) throw Error('Invalid file')
@@ -70,13 +77,15 @@ function treeContext(ctx,session,cwd,signal,full,action) {
 async function run(ctx, sessionId, request, signal, fromUI) {
   if (!request || typeof request !== 'object' || Array.isArray(request) ||
       Object.keys(request).some(key => !fields.includes(key)) ||
-       !(reads.includes(request.action) || (fromUI && ([...writes,...treeWrites,...account,...globalAccount,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
-      [request.staged,request.includeUntracked,request.ignoreWhitespace].some(v=>v!==undefined && typeof v!=='boolean') ||
+       !(reads.includes(request.action) || (fromUI && ([...writes,...treeWrites,...sessionAccount,...settingsActions,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
+      [request.staged,request.includeUntracked,request.ignoreWhitespace,request.conventional,request.stagedOnly].some(v=>v!==undefined && typeof v!=='boolean') ||
       [request.offset,request.limit,request.hunk,request.turn].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
-      strings.some(k=>request[k] !== undefined && (typeof request[k] !== 'string' || request[k].length > (k==='body'?65536:32768) || request[k].includes('\0')))) {
+      strings.some(k=>request[k] !== undefined && (typeof request[k] !== 'string' || request[k].length > (stringLimits[k]??32768) || request[k].includes('\0'))) ||
+      (request.directory !== undefined && !directoryActions.includes(request.action)) ||
+      aiFields.some(k=>request[k] !== undefined && !(aiActions[request.action]?.includes(k)??false))) {
     throw Error('Invalid or unsupported Git request')
   }
-  if (fromUI && globalAccount.includes(request.action)) return identity(process.cwd(),request,signal)
+  if (fromUI && settingsActions.includes(request.action)) return settings(request,signal)
   const session = typeof sessionId === 'string' && ctx.sessions.get(sessionId)
   if (!session) throw Error('请先打开一个本地会话，再刷新 Git 面板。')
   if (ctx.workingDirectory.host(session)) throw Error('Git 面板不支持远程工作目录。')
@@ -108,11 +117,27 @@ async function run(ctx, sessionId, request, signal, fromUI) {
   if (action==='edit') return editFile(root,request.path)
   if (COLLAB_ACTIONS.includes(action)) return collab(ctx,{root,request,session,signal})
   if (action==='draft') {
-    const stagedPatch=await operate(root,{action:'stagedPatch'},signal)
-    const patch=stagedPatch.trim()?stagedPatch:await operate(root,{action:'worktreePatch'},signal)
+    // Lock the diff source to the state the user confirmed. If staging changed
+    // after confirmation, fail instead of silently switching staged/unstaged.
     const current=await operate(root,{action:'status'},signal)
     if (!current.snapshot || current.snapshot!==request.snapshot) throw Error('暂存状态已变更，请刷新。')
-    return draft(ctx,session,patch,request.language,signal)
+    const hasStaged=current.staged.length>0
+    if (request.staged!==undefined) {
+      // A source shown in the confirmation must still be the actual source.
+      if (request.staged===true ? !hasStaged : (hasStaged || request.stagedOnly===true)) throw Error('暂存状态已变更，请刷新。')
+    }
+    const useStaged=request.staged!==undefined ? request.staged : (request.stagedOnly===true || hasStaged)
+    const patch=useStaged
+      ? await operate(root,{action:'stagedPatch'},signal)
+      : await operate(root,{action:'worktreePatch'},signal)
+    const after=await operate(root,{action:'status'},signal)
+    if (!after.snapshot || after.snapshot!==current.snapshot) throw Error('暂存状态已变更，请刷新。')
+    return draft(ctx,session,patch,request.language,signal,{
+      prompt:request.prompt,
+      conventional:request.conventional,
+      template:request.template,
+      excludePatterns:request.excludePatterns,
+    })
   }
   if (writes.includes(action) && !request.snapshot) throw Error('Refresh before writing')
   return operate(root, request, signal)
@@ -166,6 +191,7 @@ export function apply(ctx) {
         path: { type: 'string', description: 'For diff or fileHistory: repository-relative file from status.' },
         staged: { type: 'boolean', description: 'For diff: inspect staged changes.' },
         value: { type: 'string', description: 'For show: full commit hash from history. For branchDiff: full branch ref, e.g. refs/heads/main.' },
+        directory: { type: 'string', maxLength: 1024, description: 'For wtList or wtScan: absolute directory for created worktrees; must not be a root or inside a worktree.' },
       },
     },
     async execute(args, exec) {
