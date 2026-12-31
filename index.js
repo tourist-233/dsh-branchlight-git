@@ -2,6 +2,7 @@ import { operate } from './git.js'
 import { repositories, resolveRepo, clone } from './repos.js'
 import { identity } from './identity.js'
 import { draft } from './draft.js'
+import { lastTurnChanges, lastTurnDiff } from './lastturn.js'
 import { realpath, lstat } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { join, relative, resolve, sep } from 'node:path'
@@ -9,15 +10,15 @@ import { join, relative, resolve, sep } from 'node:path'
 export const inject = ['connection', 'webServer', 'sessions', 'workingDirectory', 'sandboxPolicy', 'tools','agents','llm']
 
 const endpoint = 'branchlight-git/operate'
-const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList']
+const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList','branchDiff','lastTurnChanges','lastTurnDiff']
 const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager','accountStore']
 const sessionAccount = ['identity','identitySave']
 const globalAccount = ['githubAccounts','githubLogin','githubLogout','credentialManager','accountStore','globalIdentity','globalIdentitySave','environmentInfo','defaultBranch','defaultBranchSave']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','checkDivergence','rebasePush','stash','pop','tag','pushTag','merge',
-  'amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
+  'amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
 const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host']
-const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','ignoreWhitespace']
+const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace']
 
 async function editFile(root,path) {
   if (process.platform!=='win32' || !path || path.includes(':') || path.includes('\\') || path.split('/').some(s=>!s || s==='..' || s.toLowerCase()==='.git')) throw Error('Invalid file')
@@ -35,7 +36,7 @@ async function run(ctx, sessionId, request, signal, fromUI) {
       Object.keys(request).some(key => !fields.includes(key)) ||
        !(reads.includes(request.action) || (fromUI && [...writes,...account,...globalAccount,'clone','init','draft','edit','remoteInfo'].includes(request.action))) ||
       [request.staged,request.includeUntracked,request.ignoreWhitespace].some(v=>v!==undefined && typeof v!=='boolean') ||
-      [request.offset,request.limit,request.hunk].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
+      [request.offset,request.limit,request.hunk,request.turn].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
       strings.map(k=>request[k]).some(v => v !== undefined && (typeof v !== 'string' || v.length > 32768 || v.includes('\0')))) {
     throw Error('Invalid or unsupported Git request')
   }
@@ -52,6 +53,8 @@ async function run(ctx, sessionId, request, signal, fromUI) {
     throw Error('当前会话的工作区范围与 Git 面板不一致，请重新打开会话后重试。')
   signal.throwIfAborted()
   const {action,repo='.'}=request
+  if(action==='lastTurnChanges')return lastTurnChanges(ctx,sessionId,request,signal)
+  if(action==='lastTurnDiff')return lastTurnDiff(ctx,sessionId,request,signal)
   if (action==='repositories') return {workspace:cwd,repos:await repositories(cwd,signal)}
   if (fromUI && request.workspace!==cwd) throw Error('工作目录已更改，请重新打开工作台。')
   if (action==='clone') return clone(cwd,request.value,request.name,signal)
@@ -119,7 +122,7 @@ export function apply(ctx) {
         limit: {type:'integer',minimum:1,maximum:150,description:'History page size.'},
         path: { type: 'string', description: 'For diff or fileHistory: repository-relative file from status.' },
         staged: { type: 'boolean', description: 'For diff: inspect staged changes.' },
-        value: { type: 'string', description: 'For show: full commit hash from history.' },
+        value: { type: 'string', description: 'For show: full commit hash from history. For branchDiff: full branch ref, e.g. refs/heads/main.' },
       },
     },
     async execute(args, exec) {

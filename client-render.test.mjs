@@ -4,9 +4,9 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
 // A small synchronous hook runner catches render-time errors without a browser.
-function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
+function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false}={}){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
-  const calls=[]
+  const calls=[],opened=[],tabDefs=[]
   const storage=new Map()
   storage.set('branchlight-git:accounts:v1',JSON.stringify([{id:'gitee:gitee.com:alice',provider:'gitee',username:'alice',email:'alice@example.invalid',host:'gitee.com'}]))
   storage.set('branchlight-git:remote-accounts:C:/sample',JSON.stringify({gitee:'gitee:gitee.com:alice'}))
@@ -31,7 +31,7 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
   }
   let plugin
   let renderTarget
-  function schedule(){if(rendering)return;rendering=true;render();rendering=false}
+  function schedule(){if(rendering)return;rendering=true;try{render()}finally{rendering=false}}
   function render(){
     cursor=0;pendingEffect=[]
     tree=renderTarget()
@@ -48,11 +48,13 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
     {name:'gitee',address:'https://gitee.com/alice/project.git',pushAddress:'',pushOnly:false,multiple:false,provider:'gitee'},
   ]
   const ctx={
-    locale:{bind:()=>key=>key,register:()=>()=>{},getLocale:()=>({active:'zh'})},
+    locale:{bind:()=> (key,params)=>params?key+JSON.stringify(params):key,register:()=>()=>{},getLocale:()=>({active:'zh'})},
     connection:{rpc:{async call(url,route,payload){
       assert.equal(route,'branchlight-git/operate')
       const action=payload.request.action
       calls.push({...payload.request})
+      const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace'])
+      if(Object.keys(payload.request).some(key=>!allowed.has(key)))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
       if(action==='repositories')return {ok:true,value:{workspace:'C:/sample',repos:['.']}}
       if(action==='status')return {ok:true,value:{...status,empty:payload.request.repo==='.'?status.empty:false}}
       if(action==='history'&&payload.request.mode==='graph'){
@@ -60,7 +62,11 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
         return {ok:true,value:{rows:payload.request.offset?[commitRows.at(-1)]:commitRows,more:!payload.request.offset}}
       }
       if(action==='stage'&&payload.request.path==='src')return {ok:true,value:'staged directory'}
-      if(action==='diff')return {ok:true,value:patch}
+      if(action==='diff'){
+        if(slowReview&&payload.request.path==='src/lib/tool.js'){await new Promise(resolve=>setTimeout(resolve,40));return {ok:true,value:patch.replace('+new','+late')}}
+        if(slowReview&&payload.request.path==='src/app.js')return {ok:true,value:patch.replace('+new','+fast')}
+        return {ok:true,value:patch}
+      }
       if(action==='fileHistory')return {ok:true,value:fileHistory}
       if(action==='commitInfo'){
         if(slowOlder&&payload.request.value==='b'.repeat(40))await new Promise(resolve=>setTimeout(resolve,40))
@@ -76,7 +82,17 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
       if(action==='githubAccounts')return {ok:true,value:{available:true,accounts:['alice']}}
       if(action==='remoteInfo')return {ok:true,value:{remote:'origin',ref:'refs/heads/main',exists:true,address:remotes[0].address,pushOnly:false,multiple:false}}
       if(action==='remoteList')return {ok:true,value:remotes}
-      if(action==='branches')return {ok:true,value:['refs/heads/main','refs/tags/v1']}
+      if(action==='branches')return {ok:true,value:['refs/heads/main','refs/heads/feature','refs/remotes/origin/main','refs/tags/v1']}
+      if(action==='branchDiff'){
+        if(payload.request.path)return {ok:true,value:'diff --git a/src/app.js b/src/app.js\n--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1 @@\n-old\n+feature change\n'}
+        return {ok:true,value:{base:payload.request.value,baseHash:'f'.repeat(40),head:'a'.repeat(40),branch:'main',mergeBase:'e'.repeat(40),ahead:2,behind:1,files:[{code:'M',path:'src/app.js'}]}}
+      }
+      if(action==='lastTurnChanges')return {ok:true,value:{available:true,state:'ready',turn:7,status:'completed',startedAt:Date.now()-3000,endedAt:Date.now()-1000,source:'workspace',files:[{path:'src/app.js',display:'src/app.js',added:2,deleted:1}],total:1,added:2,deleted:1,capped:false,edits:[]}}
+      if(action==='lastTurnDiff'){
+        if(payload.request.path!=='src/app.js')return {ok:false,error:{message:'该文件没有可用的上一轮修改内容。'}}
+        return {ok:true,value:{source:'workspace',turn:7,path:'src/app.js',diff:{kind:'text',path:'src/app.js',display:'src/app.js',before:true,after:true,coarse:false,hunks:[{oldStart:1,oldLines:1,newStart:1,newLines:1,lines:['-old','+new']}]}}}
+      }
+      if(['stageHunk','discardHunk','stage','unstage'].includes(action))return {ok:true,value:true}
       if(action==='accountStore')return {ok:true,value:{ok:true}}
       if(action==='identitySave')return {ok:true,value:{name:payload.request.name,email:payload.request.email,localName:payload.request.name,localEmail:payload.request.email}}
       if(action==='create'){
@@ -97,19 +113,23 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false}={}){
   let loaded
   let useSessions
   const localStorage={getItem:key=>storage.has(key)?storage.get(key):null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)}
-  vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(definition){loaded=definition}}},queueMicrotask,AbortController,setTimeout,clearTimeout,setInterval,clearInterval,localStorage}, {filename:'client.js'})
+  const document={visibilityState:'visible',addEventListener(){},removeEventListener(){}}
+  vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(definition){loaded=definition}}},queueMicrotask,AbortController,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},localStorage,document}, {filename:'client.js'})
   plugin=loaded.factory(()=>React)
   renderTarget=()=>plugin.Panel({ctx,sessionId:'local-session',GitIcon:()=>null})
   const registrations=[]
   plugin.apply({
     effect(fn){return fn()},
-    locale:{register(){return ()=>{}},bind:()=>key=>key},
+    locale:{register(){return ()=>{}},bind:()=>(key,params)=>params?key+JSON.stringify(params):key,getLocale:()=>({active:'zh'})},
     connection:ctx.connection,
+    sidebarRightTabs:{register(definition){tabDefs.push(definition);return ()=>{}}},
+    sidebarRight:{openTab(kind){opened.push(kind)}},
     slots:{inject(slot,register){register()},register(options,component){registrations.push({options,component});return ()=>{}}},
   })
   const main=registrations.find(entry=>entry.options.name==='main')
   const conversation=registrations.find(entry=>entry.options.name==='conversation.view')
-  return {render,get tree(){return tree},React,status,fileHistory,calls,registrations,GeneralSettings:main.component,Conversation:conversation.component,
+  return {render,get tree(){return tree},React,status,fileHistory,calls,opened,tabDefs,registrations,ctx,GeneralSettings:main.component,Conversation:conversation.component,
+    renderNode(fn){renderTarget=fn;render()},
     renderMain(){renderTarget=()=>main.component({});render()},renderConversation(sessionId='local-session',pendingInteraction){
       renderTarget=()=>conversation.component({sessionId,useSessionStatus:select=>select(new Map([[sessionId,{pendingInteraction}]]))});render()}}
 }
@@ -445,4 +465,103 @@ test('general default identity is not auto-applied over an existing repository i
   assert(h.tree.props['aria-label']==='generalSettings')
   h.renderConversation('existing-session');await tick()
   assert(!h.calls.some(call=>call.action==='identitySave'),'opening an existing conversation does not overwrite repository identity with the global default')
+})
+
+test('Git tab shows the active session change count and refreshes its label',async()=>{
+  const h=harness()
+  const counter=h.registrations.find(entry=>entry.options.id==='branchlight-git-changes')
+  assert(counter,'header utility polls change counts while chat is active')
+  h.renderNode(()=>counter.component({sessionId:'local-session'}));await tick()
+  assert(h.calls.some(call=>call.action==='status'),'counts come from the selected session repository')
+  assert(h.registrations.some(entry=>entry.options.name==='conversation.view'&&String(entry.options.id).includes('-refresh-')),'label refresh uses a removable public registration')
+  const view=h.registrations.find(entry=>entry.options.name==='conversation.view')
+  assert.equal(view.options.label(),'sessionTabCount{"count":3}')
+})
+
+test('status diff offers discard hunk only for an unstaged tracked file and asks for confirmation',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'app.js').props.onClick();await tick()
+  assert(button(h.tree,'unstageHunk'),'staged hunk can be unstaged')
+  assert(!button(h.tree,'discardHunk'),'staged changes cannot be discarded from the unstaged hunk button')
+  await button(h.tree,'tool.js').props.onClick();await tick()
+  const discard=button(h.tree,'discardHunk')
+  assert(discard,'unstaged modified file exposes discard hunk')
+  await discard.props.onClick()
+  assert(textOf(h.tree).includes('discardHunkWarning'))
+  assert(textOf(h.tree).includes('-old')&&textOf(h.tree).includes('+new'),'confirmation shows the hunk content being discarded')
+  assert(!h.calls.some(call=>call.action==='discardHunk'),'discard is not sent before confirmation')
+  await button(h.tree,'confirm · discardHunk').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='discardHunk'&&call.path==='src/lib/tool.js'&&call.hunk===0&&String(call.value).startsWith('@@ ')&&call.snapshot==='test'))
+  assert(!textOf(h.tree).includes('Invalid or unsupported Git request'))
+})
+
+test('compare tab compares the current branch with a selectable base and displays one file diff',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'compare').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='branchDiff'&&call.value==='refs/remotes/origin/main'),'upstream is the preferred initial base when available')
+  assert(textOf(h.tree).includes('compareAhead')&&textOf(h.tree).includes('compareBehind'))
+  const select=selectByLabel(h.tree,'compareBase')
+  assert(select,'base branch selector is available')
+  assert(!Array.from(select.props.children).some(option=>option.props.value==='refs/heads/main'),'current branch is not offered as its own comparison base')
+  await select.props.onChange({target:{value:'refs/heads/feature'}});await tick()
+  assert(h.calls.some(call=>call.action==='branchDiff'&&call.value==='refs/heads/feature'),'user can choose another branch')
+  await buttonContaining(h.tree,'src/app.js').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='branchDiff'&&call.path==='src/app.js'&&call.value==='refs/heads/feature'))
+  assert(textOf(h.tree).includes('feature change')&&!button(h.tree,'stageHunk'),'branch comparison is read-only')
+})
+
+test('AI turn tab lists previous-turn changes and opens the recorded diff',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'ai').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='lastTurnChanges'))
+  assert(textOf(h.tree).includes('aiWorkspaceSource')&&textOf(h.tree).includes('aiStatusCompleted'))
+  await buttonContaining(h.tree,'src/app.js').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='lastTurnDiff'&&call.path==='src/app.js'&&call.offset===0))
+  assert(textOf(h.tree).includes('-old')&&textOf(h.tree).includes('+new'))
+})
+
+test('right-side review registers beside chat, reviews files and can stage a file',async()=>{
+  const h=harness()
+  assert.deepEqual(h.tabDefs.map(def=>[def.id,def.kind]),[['dsh-branchlight-git/review','branchlight-git-review']])
+  const buttonEntry=h.registrations.find(entry=>entry.options.id==='branchlight-git-review')
+  h.renderNode(()=>buttonEntry.component({}))
+  let trigger
+  walk(h.tree,node=>{if(!trigger&&node.type==='button'&&node.props?.title==='reviewTitle')trigger=node})
+  assert(trigger,'review trigger exposes its name on hover through the native title tooltip')
+  assert.equal(textOf(trigger),'','review trigger is icon-only without visible text')
+  assert.equal(trigger.props['aria-label'],'reviewTitle')
+  assert.equal(trigger.props.className,'branchlight-review-trigger')
+  assert.equal(trigger.props.children.type,'svg','review trigger contains only the icon')
+  const styleText=textOf(h.tree)
+  assert(styleText.includes('width:28px;height:28px'),'icon-only trigger matches native header target size')
+  assert(styleText.includes('.branchlight-review-trigger:hover{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-interactive-bg-hover)}'),'hover uses the host native interactive background token')
+  await trigger.props.onClick()
+  assert.deepEqual(h.opened,['branchlight-git-review'])
+  let closed=false
+  const review=h.registrations.find(entry=>entry.options.name==='sidebar.right.pane.tab')
+  h.renderNode(()=>review.component({sessionId:'local-session',useTabInfo:()=>({tab:{actions:{close(){closed=true}}}})}));await tick()
+  assert(h.calls.some(call=>call.action==='repositories')&&h.calls.some(call=>call.action==='status'))
+  assert(textOf(h.tree).includes('reviewTitle')&&textOf(h.tree).includes('src/lib/tool.js'))
+  await button(h.tree,'src/lib/tool.js').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='diff'&&call.path==='src/lib/tool.js'&&call.staged===false))
+  assert(textOf(h.tree).includes('old')&&textOf(h.tree).includes('new'))
+  await button(h.tree,'stage').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='stage'&&call.path==='src/lib/tool.js'&&call.snapshot==='test'))
+  await button(h.tree,'close').props.onClick()
+  assert.equal(closed,true)
+})
+
+test('right-side review ignores a stale diff response after another file is selected',async()=>{
+  const h=harness({slowReview:true})
+  const review=h.registrations.find(entry=>entry.options.name==='sidebar.right.pane.tab')
+  h.renderNode(()=>review.component({sessionId:'local-session',useTabInfo:()=>({tab:{actions:{close(){}}}})}));await tick()
+  const slow=button(h.tree,'src/lib/tool.js').props.onClick()
+  const fast=button(h.tree,'src/app.js').props.onClick()
+  await fast;await tick()
+  assert(textOf(h.tree).includes('+fast'),'newest selection renders its diff')
+  await slow;await tick()
+  assert(textOf(h.tree).includes('+fast')&&!textOf(h.tree).includes('+late'),'late response for the previous file is discarded')
+  let current
+  walk(h.tree,node=>{if(!current&&node.type==='button'&&String(node.props?.className).includes('selected'))current=node})
+  assert.equal(textOf(current),'src/app.js','selection highlight stays on the file whose diff is shown')
 })

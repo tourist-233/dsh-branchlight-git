@@ -18,7 +18,8 @@ function loadPlugin(){
 test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   const {loaded,plugin}=loadPlugin()
   assert.equal(loaded.id,'dsh-branchlight-git')
-  assert.deepEqual([...plugin.inject].sort(),['connection','layout','locale','slots'])
+  assert.deepEqual([...plugin.inject].sort(),['connection','layout','locale','sidebarRight','sidebarRightTabs','slots'])
+  assert.equal(plugin.changedCount({staged:[{path:'a'}],modified:[{path:'a'},{path:'b'}],untracked:[{path:'c'}],conflict:[]}),3)
   const patch=plugin.parsePatch('diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n@@ -8,2 +8,2 @@\n next\n-before\n+after\n')
   assert.equal(patch.hunks.length,2)
   assert.deepEqual(Array.from(patch.hunks[0].rows,row=>[row.kind,row.content]),[['ctx','keep'],['del','old'],['add','new']])
@@ -44,6 +45,7 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   assert.equal(limited.dirs.get('src').files.length,100,'only the visible file page is rendered')
   const registrations=[]
   const locales=[]
+  let reviewType
   plugin.apply({
     effect(fn){return fn()},
     locale:{register(namespace,language,messages){locales.push({namespace,language,messages});return ()=>{}},bind(){return key=>key}},
@@ -51,8 +53,10 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
       inject(slot,fn){fn()},
       register(options,component){registrations.push({options,component});return ()=>{}},
     },
+    sidebarRightTabs:{register(definition){reviewType=definition;return ()=>{}}},
+    sidebarRight:{openTab(){}},
   })
-  assert.deepEqual(registrations.map(entry=>entry.options.name).sort(),['conversation.view','main','sidebar.panellist'])
+  assert.deepEqual(registrations.map(entry=>entry.options.name).sort(),['conversation.session.header.utilities','conversation.session.header.utilities','conversation.view','main','sidebar.panellist','sidebar.right.pane.tab'])
   const view=registrations.find(entry=>entry.options.name==='conversation.view')
   assert.match(view.options.id,/^branchlight-git-[a-z0-9]+-[a-z0-9]+$/)
   assert.equal(view.options.order,40)
@@ -64,6 +68,12 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   const sidebar=registrations.find(entry=>entry.options.name==='sidebar.panellist')
   assert.equal(sidebar.options.id,'branchlight-git')
   assert.equal(sidebar.options.label(),'sidebarTitle')
+  assert.equal(reviewType.id,'dsh-branchlight-git/review')
+  assert.equal(reviewType.kind,'branchlight-git-review')
+  assert.equal(reviewType.guide[0].order,50)
+  const review=registrations.find(entry=>entry.options.name==='sidebar.right.pane.tab')
+  assert.equal(review.options.key,reviewType.id)
+  assert.equal(typeof plugin.ReviewPanel,'function')
 })
 
 test('Git View never reclaims a saved selection after the page reloads',()=>{
@@ -73,6 +83,8 @@ test('Git View never reclaims a saved selection after the page reloads',()=>{
       effect(fn){return fn()},
       locale:{register(){return ()=>{};},bind(){return key=>key}},
       slots:{inject(slot,fn){fn()},register(options,component){registrations.push({options,component});return ()=>{};}},
+      sidebarRightTabs:{register(){return ()=>{}}},
+      sidebarRight:{openTab(){}},
     })
     return registrations.find(entry=>entry.options.name==='conversation.view').options.id
   }

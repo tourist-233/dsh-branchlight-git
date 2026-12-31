@@ -6,8 +6,8 @@ import {createHash} from 'node:crypto'
 
 const exec = promisify(execFile)
 const locks = new Set()
-const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo','remoteList'])
-const guarded = new Set(['checkDivergence','rebasePush','remoteSave','remoteRemove','pushTag','amend','reset','undoCommit','commitPush','stageHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
+const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo','remoteList','branchDiff'])
+const guarded = new Set(['checkDivergence','rebasePush','remoteSave','remoteRemove','pushTag','amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)
 const check = (ok, message) => { if (!ok) throw Error(message) }
 const isHash = x => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
@@ -155,9 +155,9 @@ export async function operate(cwd, request, signal) {
       throw Error(detail.replace(/(https?:\/\/)[^/\s]+@/gi,'$1***@').slice(0,2000))
     }
   }
-  function applyPatch(input,reverse){
+  function applyPatch(input,{reverse=false,cached=true}={}){
     return new Promise((resolve,reject)=>{
-      const child=spawn('git',['apply','--cached','--whitespace=nowarn',...(reverse?['--reverse']:[]),'-'],{
+      const child=spawn('git',['apply',...(cached?['--cached']:[]),'--whitespace=nowarn',...(reverse?['--reverse']:[]),'-'],{
         cwd:root,env:gitEnv,windowsHide:true,stdio:['pipe','pipe','pipe'],signal,
       })
       let stderr='',done=false
@@ -211,7 +211,7 @@ export async function operate(cwd, request, signal) {
     }
     const mustCheck = guarded.has(action) || (write && (mode!==undefined || hash!==undefined || includeUntracked))
     if (mustCheck) check(typeof snapshot==='string',stale)
-    const state = action==='status' || action==='remoteInfo' || action==='remoteList' || (write && snapshot!==undefined) ? await capture() : null
+    const state = action==='status' || action==='branchDiff' || action==='remoteInfo' || action==='remoteList' || (write && snapshot!==undefined) ? await capture() : null
     if (write && snapshot!==undefined) check(state.snapshot===snapshot,stale)
     const status = async () => state || parse(await rawStatus())
     // Use the same target for display and push. An untracked branch publishes
@@ -425,8 +425,57 @@ export async function operate(cwd, request, signal) {
         const start=raw.search(/^@@ /m);check(start>=0,'No hunks in this file')
         const chunks=raw.slice(start).split(/(?=^@@ )/m)
         check(request.hunk<chunks.length,'Hunk changed; refresh')
-        await applyPatch(raw.slice(0,start)+chunks[request.hunk],!!staged)
+        await applyPatch(raw.slice(0,start)+chunks[request.hunk],{reverse:!!staged})
         return true
+      }
+      case 'discardHunk': {
+        check(!state.conflict.length,'Resolve conflicts first')
+        check(!staged,'Only unstaged hunks can be discarded')
+        check(path!==undefined && Number.isSafeInteger(request.hunk) && request.hunk>=0,'Invalid hunk')
+        check(typeof value==='string'&&value.startsWith('@@ '),'Invalid hunk header')
+        safePath(root,path)
+        const fresh=await capture()
+        check(fresh.snapshot===snapshot&&fresh.snapshot===state.snapshot,stale)
+        const entry=fresh.modified.find(f=>f.path===path)
+        check(entry?.code==='M','Only modified tracked files can discard a hunk')
+        const raw=await git('diff',...patch,'--',path)
+        check(!/^GIT binary patch|^Binary files /m.test(raw),'Binary changes cannot be split')
+        const start=raw.search(/^@@ /m);check(start>=0,'No hunks in this file')
+        const chunks=raw.slice(start).split(/(?=^@@ )/m)
+        check(request.hunk<chunks.length,'Hunk changed; refresh')
+        check(value.trimEnd()===chunks[request.hunk].split('\n',1)[0].trimEnd(),'Hunk changed; refresh')
+        const verified=await capture()
+        check(verified.snapshot===fresh.snapshot,stale)
+        await applyPatch(raw.slice(0,start)+chunks[request.hunk],{reverse:true,cached:false})
+        return true
+      }
+      case 'branchDiff': {
+        check(state.branch!=='(detached)' && isHash(state.head),'请先切换到已有提交的分支再比较。')
+        const row=refRows.find(([name])=>name===value)
+        check(row && (value.startsWith('refs/heads/')||value.startsWith('refs/remotes/')) && !row[3] && isHash(row[1]),'请选择有效的分支进行比较。')
+        let common
+        try {common=(await git('merge-base',row[1],state.head)).trim()}
+        catch {throw Error('两个分支没有共同祖先，无法比较。')}
+        check(isHash(common),'无法确定分支的共同祖先。')
+        check(ignoreWhitespace===undefined||typeof ignoreWhitespace==='boolean','Invalid whitespace option')
+        const [behind,ahead]=(await git('rev-list','--left-right','--count',row[1]+'...'+state.head)).trim().split(/\s+/).map(Number)
+        const files=async()=>{
+          const fields=(await git('diff','--name-status','--no-renames','-z',common,state.head,'--')).split('\0')
+          const result=[]
+          for(let i=0;i+1<fields.length;i+=2)result.push({code:fields[i],path:fields[i+1]})
+          return result
+        }
+        if(path!==undefined){
+          safePath(root,path)
+          const changed=await files()
+          check(contains(changed,path),'该文件不在当前分支的相对改动中，请刷新。')
+          let raw
+          try{raw=await git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),common,state.head,'--',path)}
+          catch(error){if(/maxBuffer/i.test(error.message))throw Error('Over 2 MiB; use an external diff viewer.');throw error}
+          check(Buffer.byteLength(raw,'utf8')<=2097152,'Over 2 MiB; use an external diff viewer.')
+          return raw
+        }
+        return {base:value,baseHash:row[1],head:state.head,branch:state.branch,mergeBase:common,ahead,behind,files:await files()}
       }
       case 'revertCommit': {
         check(isHash(value) && state.head!=='(initial)' && !state.merging && !state.conflict.length && !state.staged.length && !state.modified.length,'Commit or stash changes before reverting')
