@@ -1,6 +1,7 @@
 import { operate } from './git.js'
 import { repositories, resolveRepo, clone } from './repos.js'
 import { identity } from './identity.js'
+import { settingsActions, settings } from './settings/host.js'
 import { draft } from './draft.js'
 import { lastTurnChanges, lastTurnDiff } from './lastturn.js'
 import { collab, COLLAB_ACTIONS } from './collab.js'
@@ -15,9 +16,7 @@ const endpoint = 'branchlight-git/operate'
 const treeReads = ['wtList','wtScan']
 const treeWrites = ['wtCreate','wtSwitch','wtRemove','wtTransfer']
 const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList','branchDiff','lastTurnChanges','lastTurnDiff',...treeReads]
-const account = ['identity','identitySave','githubAccounts','githubLogin','githubLogout','credentialManager','accountStore']
 const sessionAccount = ['identity','identitySave']
-const globalAccount = ['githubAccounts','githubLogin','githubLogout','credentialManager','accountStore','globalIdentity','globalIdentitySave','environmentInfo','defaultBranch','defaultBranchSave']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','checkDivergence','rebasePush','stash','pop','tag','pushTag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
@@ -70,13 +69,13 @@ function treeContext(ctx,session,cwd,signal,full,action) {
 async function run(ctx, sessionId, request, signal, fromUI) {
   if (!request || typeof request !== 'object' || Array.isArray(request) ||
       Object.keys(request).some(key => !fields.includes(key)) ||
-       !(reads.includes(request.action) || (fromUI && ([...writes,...treeWrites,...account,...globalAccount,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
+       !(reads.includes(request.action) || (fromUI && ([...writes,...treeWrites,...sessionAccount,...settingsActions,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
       [request.staged,request.includeUntracked,request.ignoreWhitespace].some(v=>v!==undefined && typeof v!=='boolean') ||
       [request.offset,request.limit,request.hunk,request.turn].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
       strings.some(k=>request[k] !== undefined && (typeof request[k] !== 'string' || request[k].length > (k==='body'?65536:32768) || request[k].includes('\0')))) {
     throw Error('Invalid or unsupported Git request')
   }
-  if (fromUI && globalAccount.includes(request.action)) return identity(process.cwd(),request,signal)
+  if (fromUI && settingsActions.includes(request.action)) return settings(request,signal)
   const session = typeof sessionId === 'string' && ctx.sessions.get(sessionId)
   if (!session) throw Error('请先打开一个本地会话，再刷新 Git 面板。')
   if (ctx.workingDirectory.host(session)) throw Error('Git 面板不支持远程工作目录。')

@@ -60,6 +60,12 @@
 - 创建 PR / MR 前请先把当前分支推送到所选远程；创建操作不会自动推送本地提交。AI 生成标题描述只会填入表单，创建仍需要确认。
 - GitHub 读取 Actions 检查结果与注解；GitLab 读取 MR pipeline、jobs 与失败日志摘要；Gitee 支持 PR 列表和创建，但 Gitee API v5 暂不提供标准 CI 检查状态，因此不提供 Gitee 的 CI 展示和失败分析。
 
+## 开发：通用设置
+
+通用设置的源码在 `settings/`：`client.js` 负责界面、专属样式、双语文案和侧栏注册，`accounts.js` 管理可与会话共享的非敏感账号资料，`host.js` 负责全局 Git 配置、凭据和环境诊断，`command.js` 封装安全命令调用。仓库级署名仍在根目录的 `identity.js`。
+
+会话工作台源码在 `workbench.js`。修改客户端源码后运行 `node build-client.mjs`，将生成的根目录 `client.js` 一并提交；该入口供 DSH 直接加载，不要手工编辑。运行 `node --test settings.test.mjs client*.test.mjs identity.test.mjs` 检查入口同步及相关交互。构建无需安装第三方依赖。
+
 ## 来源与许可证
 
 本项目参考了 [AiCode 的 Git 源码](https://github.com/jieapi/AiCode/tree/main/app/src/main/java/com/aicode/feature/git)和[使用指南](https://github.com/jieapi/AiCode/blob/main/docs-site/docs/guide/git.md)，按 [GNU GPL v3.0（GPL-3.0-only）](./LICENSE) 发布。分发时请保留许可证全文和来源说明。
