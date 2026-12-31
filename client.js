@@ -95,6 +95,7 @@ window.__ModuleLoader__.load({
       compareAhead:['当前分支独有 {count} 个提交','{count} commit(s) only on current branch'],compareBehind:['基准分支独有 {count} 个提交','{count} commit(s) only on base branch'],
       compareEmpty:['当前分支相对此基准没有独有改动。','No changes are unique to the current branch.'],noCompareRefs:['没有可用于比较的其他分支。','No other branch is available to compare.'],compareDetached:['分离 HEAD 时暂不支持分支对比。','Branch comparison is unavailable while HEAD is detached.'],
       sessionTabCount:['Git · {count}','Git · {count}'],
+      pr:['PR','PR'],prHeadline:['Pull Request 与 CI','Pull Requests & CI'],prRemote:['远程仓库','Remote'],prThisBranch:['当前分支','This branch'],prAllOpen:['全部打开','All open'],prCurrent:['当前分支','Current branch'],prTarget:['目标分支','Base branch'],prTitleField:['PR 标题','PR title'],prTitlePlaceholder:['一句话说明这次改动','Summarize this change'],prBodyField:['PR 描述','PR description'],prBodyPlaceholder:['补充背景、改动内容和验证方式','Add context, changes and validation notes'],prDraftMode:['创建为草稿','Create as draft'],prCreateHint:['创建前请确认当前分支已推送到所选远程；这里只创建 PR / MR，不会自动推送本地提交。','Push the current branch to the selected remote first. This creates the PR/MR only; it does not push local commits.'],prCreateConfirmHint:['此操作会在远程平台创建记录；请确认目标分支、标题和描述。若结果不明，请先刷新列表再重试。','This creates a remote record. Check the destination, title and description. If the result is unclear, refresh the list before retrying.'],prAiDraft:['AI 生成标题与描述','AI draft title & description'],prAiDraftPrivacy:['仅发送已推送到远程的已提交分支内容，不读取工作区或未跟踪文件。确认后会向当前会话使用的模型发送：平台与仓库名称、源/目标分支名、最多 30 条提交摘要、筛选后的差异（最多约 12,000 字符）和过滤后的变更统计。自动脱敏可能遗漏敏感信息；结果会替换当前标题和描述，不会自动创建 PR。','Only committed branch content already pushed to the remote is included; uncommitted or untracked files are not read. After confirmation the current session model receives platform and repository names, source/base branch names, up to 30 commit summaries, a filtered diff (about 12,000 characters max) and filtered change statistics. Filtering may miss secrets; the result replaces the current title and description and never creates the PR.'],prCreate:['创建 PR','Create PR'],prDraft:['发送给 AI 并生成标题与描述','Send to AI & generate title and description'],ciAnalyze:['发送给 AI 并分析失败原因','Send to AI & analyze failure'],prCreated:['PR 已创建','PR created'],prDraftGenerated:['标题和描述已生成，请检查后再创建。','Title and description generated. Review them before creating.'],prNoBase:['请选择目标分支。','Select a base branch.'],prNeedTitle:['请填写 PR 标题。','Enter a PR title.'],prNoPrs:['没有找到相关的 Pull Request / Merge Request。','No matching Pull Request / Merge Request found.'],prNoRemote:['尚未配置远程仓库，请先在远程仓库管理中添加远程并绑定账号。','No remote configured. Add a remote and bind an account under Remotes first.'],prMoreNote:['仅显示最近 10 条 PR / MR；更多请到平台查看。','Showing the latest 10 PRs/MRs; open the platform for more.'],mrCreate:['创建 MR','Create MR'],mrTitleField:['MR 标题','MR title'],mrBodyField:['MR 描述','MR description'],mrAiDraft:['AI 生成 MR 标题与描述','AI draft MR title & description'],prOpenLink:['在平台打开 ↗','Open on platform ↗'],prChecksCount:['检查 · {count}','Checks · {count}'],prChecksSuccess:['CI 通过','CI passed'],prChecksFailure:['CI 失败','CI failed'],prChecksPending:['CI 进行中','CI pending'],prChecksNone:['无 CI 检查','No CI checks'],prChecksUnknown:['CI 状态未知','CI status unknown'],prChecksUnsupported:['Gitee 暂不支持读取 CI 检查状态','CI checks are not available for Gitee'],prChecksError:['CI 状态读取失败：','Could not read CI checks: '],prMergeStatus:['合并状态','Merge status'],prDraftBadge:['草稿','Draft'],prStateOpen:['打开','Open'],prStateClosed:['已关闭','Closed'],prStateMerged:['已合并','Merged'],prCheckSuccess:['通过','Passed'],prCheckFailure:['失败','Failed'],prCheckPending:['进行中','Pending'],prCheckCancelled:['已取消','Cancelled'],prCheckSkipped:['已跳过','Skipped'],prCheckNeutral:['中性','Neutral'],prCheckUnknown:['未知','Unknown'],prAiAnalyze:['AI 分析失败原因','AI analyze failure'],prAnalysisFor:['AI 构建失败分析','AI CI failure analysis'],prCiPrivacy:['仅读取该 PR / MR 的失败检查，不读取其他会话或文件。确认后会向当前会话使用的模型发送：平台、仓库路径、源/目标分支名、PR/MR 编号与标题、失败检查名称与链接，以及注解或日志摘要（GitHub 最多 5 个失败项、每项 30 条注解和约 8KB 输出；GitLab 最多 3 个失败 job、每个日志原始读取上限 32KB；清洗后合计约 24KB）。自动脱敏可能遗漏敏感信息；结果只在本页显示，不会修改代码或发布评论。','Only failed checks of this PR/MR are read; other sessions and files are not read. After confirmation the current session model receives platform, repository path, source/base branch names, PR/MR number and title, failed check names/URLs, and annotation or log excerpts (GitHub up to 5 failed checks, 30 annotations each and about 8KB output; GitLab up to 3 failed jobs with a 32KB raw trace limit each; about 24KB sanitized total). Filtering may miss secrets; the result is shown here only and never edits code or posts comments.'],prChars:['{count} 字符','{count} chars'],prChecksList:['查看检查详情','View checks'],prCopyAnalysis:['复制分析','Copy analysis'],prAllowFailure:['允许失败','Allowed to fail'],
       reviewTitle:['Git 审查','Git review'],reviewButton:['审查','Review'],reviewGuide:['与聊天并排查看当前会话的改动和代码差异。','Review this session’s Git changes and diffs alongside chat.'],reviewFilesHint:['选择文件查看差异','Select a file to view its diff'],reviewNoChanges:['当前没有未提交改动。','No uncommitted changes.'],reviewHint:['与聊天并排显示；当前仓库：','Shown beside chat; current repository:'],reviewEmptyHelp:['请切换到会话顶部的 Git 标签页初始化仓库。','Switch to the Git tab above the conversation to initialize this repository.'],
       ai:['AI 上一轮','Last AI turn'],aiTurnLabel:['AI 回合','AI turn'],aiTruncated:['已截断','Truncated'],aiWorkspaceSource:['工作区净变化：本轮开始到结束；可能包含你同时进行的手工或终端改动。','Workspace net changes from turn start to end; may include your own concurrent edits or shell changes.'],aiToolsSource:['工作区快照不可用；以下为工具记录中的修改前后片段，不是完整文件差异。','Workspace snapshot unavailable. These are before/after excerpts from tool records, not a complete file diff.'],aiBefore:['修改前片段','Before excerpt'],aiAfter:['修改后片段','After excerpt'],aiShowing:['仅显示 {shown} / {total} 个文件','Showing {shown} of {total} files'],aiNoTurn:['还没有可查看的 AI 回合。','No AI turn is available yet.'],aiNoEdits:['上一轮没有记录到文件修改。','No file changes were recorded in the last turn.'],aiRunning:['本轮仍在进行，修改可能继续变化。','This turn is still running; changes may continue.'],aiCoarse:['差异较长，已按整段替换显示。','Large diff displayed as a coarse replacement.'],aiBinary:['二进制文件无法显示文本差异。','Binary file; text diff is unavailable.'],aiOversized:['文件过大，无法显示差异。','File is too large to display a diff.'],aiSnapshotLost:['上一轮的工作区快照已不可用；没有可读取的 AI 编辑记录，不会用当前 Git 差异代替。','The workspace snapshot for the last turn is unavailable and no AI edit records could be read; current Git diff is not substituted.'],aiStatusCompleted:['已完成','Completed'],aiStatusRunning:['进行中','Running'],aiStatusError:['失败','Error'],aiStatusAborted:['已中止','Stopped'],aiStatusMaxTokens:['达到输出上限','Max tokens'],aiStatusInterrupted:['已中断','Interrupted'],aiStatusBlocked:['已阻止','Blocked'],aiStatusForked:['已分叉','Forked'],aiStatusUnknown:['状态未知','Unknown'],compareMergeBase:['分叉点','Branch point']
     }
@@ -154,6 +155,7 @@ window.__ModuleLoader__.load({
       .acgit select{font:inherit;color:inherit;padding:6px 10px;background:var(--soft);border:1px solid var(--line);border-radius:9px;max-width:100%}.acgit .remoteItem{padding:10px 0;border-bottom:1px solid var(--line)}.acgit .remoteItem:last-of-type{border-bottom:0}.acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
       .acgit .compareBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0 0 10px}.acgit .compareBar label{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:600;min-width:0}.acgit .compareBar select{min-width:0}.acgit .compareBar .syncStats{margin-left:auto}.acgit .compareBar+.sub{margin:0 2px 8px}.acgit .compareEmpty{margin:0}
       .acgit .aiSummary{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin-bottom:10px}.acgit .aiSummary p{margin:0}.acgit .aiSnippet{margin:8px 0;border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--dsw-alias-bg-layer-1)}.acgit .aiSnippet h4{margin:0;padding:5px 9px;border-bottom:1px solid var(--line);background:var(--soft);font-size:12px}.acgit .aiSnippet pre{padding:8px 10px;margin:0}.acgit .aiHunk{border:1px solid var(--line);border-radius:7px;overflow:auto;margin:8px 0;background:var(--dsw-alias-bg-layer-1)}.acgit .aiHunkHead{padding:4px 8px;background:var(--soft);font:12px monospace}.acgit .aiLine{display:block;min-width:max-content;padding:0 8px;font:12px/1.65 var(--ds-font-family-code,monospace);white-space:pre}.acgit .aiLine.add{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}.acgit .aiLine.del{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+      .acgit .prPage{display:grid;gap:12px}.acgit .prToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}.acgit .prToolbar label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit .prToolbar select{max-width:180px}.acgit .prToolbar .sub{margin-left:auto}.acgit .prCard{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0!important}.acgit .prCard>*{margin-top:0}.acgit .prTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acgit .prTitleRow strong{overflow-wrap:anywhere}.acgit .prBadge{display:inline-flex;align-items:center;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.acgit .prBadge.success{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--ok)}.acgit .prBadge.failure{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad)}.acgit .prBadge.pending{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}.acgit .prForm label{display:grid;gap:5px;margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit .prForm .prInline{display:flex;align-items:center;gap:6px;margin:0}.acgit .prFormRow{display:grid;grid-template-columns:minmax(150px,.55fr) minmax(0,1.45fr);gap:10px}.acgit .prForm input[type=checkbox]{width:auto}.acgit .prForm textarea{min-height:110px;font-size:13px}.acgit .prChecks{display:grid;gap:4px;margin-top:6px}.acgit .prChecks .row.list{padding:3px 0;align-items:center}.acgit .prChecks a{color:var(--accent);overflow-wrap:anywhere}.acgit .prAnalysis{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}.acgit .prAnalysis pre{margin:8px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65}.acgit .prCard a{color:var(--accent);overflow-wrap:anywhere}@container gitpage (max-width:680px){.acgit .prFormRow{grid-template-columns:minmax(0,1fr)}.acgit .prToolbar .sub{margin-left:0}}
       @container gitpage (max-width:760px){.acgit .content{padding:20px}.acgit button{padding:5px 7px}.acgit .row{gap:5px}.acgit .split{display:flex;flex-direction:column;height:auto}.acgit .files{max-height:34dvh;border:0;border-bottom:1px solid var(--line)}.acgit .viewer{height:42dvh}.acgit nav{gap:10px}.acgit .patch pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}}
       .acgit.breview{font-size:13px}.acgit.breview .content{padding:14px 16px 32px;max-width:none}.acgit.breview header{margin-bottom:12px}.acgit.breview h2{font-size:16px;line-height:1.4;font-weight:600;margin:0;min-width:0}.acgit.breview .reviewLayout{display:grid;gap:12px}.acgit.breview .reviewFiles{max-height:32dvh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}.acgit.breview .reviewFiles h3{margin:8px 0 4px;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit.breview .reviewFiles .list{padding:2px 0}.acgit.breview .reviewFiles button{padding:4px 5px;font-size:12px}.acgit.breview .reviewFiles .selected{background:var(--dsw-alias-interactive-bg-active)}.acgit.breview .reviewDiff{border:1px solid var(--line);border-radius:10px;overflow:auto;background:var(--dsw-alias-bg-layer-1);min-height:160px}.acgit.breview .reviewDiffHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}.acgit.breview .reviewPatch{padding:10px}.acgit.breview .reviewPatch pre{white-space:pre-wrap;overflow-wrap:anywhere}.acgit.breview .reviewStats{display:flex;gap:8px;flex-wrap:wrap;color:var(--dsw-alias-label-secondary);font-size:12px}.acgit.breview .reviewStats span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--soft)}
     `
@@ -222,6 +224,21 @@ window.__ModuleLoader__.load({
         const ai=preferred.indexOf(a.ref),bi=preferred.indexOf(b.ref)
         return (ai<0?999:ai)-(bi<0?999:bi)||Number(b.local)-Number(a.local)||a.label.localeCompare(b.label)
       })
+    }
+    function prRemoteFor(data,preferred){
+      const remotes=data?.remotes||[]
+      if(preferred&&remotes.includes(preferred))return preferred
+      if(data?.upstream){
+        const match=[...remotes].sort((a,b)=>b.length-a.length).find(name=>data.upstream.startsWith(name+'/'))
+        if(match)return match
+      }
+      if(remotes.includes('origin'))return 'origin'
+      return remotes[0]||''
+    }
+    function prBaseOptions(overview,current,preferred){
+      const bases=[...new Set([...(overview?.baseBranches||[]),overview?.defaultBranch].filter(Boolean))].filter(name=>name!==current)
+      const base=preferred&&bases.includes(preferred)?preferred:(overview?.defaultBranch&&bases.includes(overview.defaultBranch)?overview.defaultBranch:bases[0]||'')
+      return {bases,base}
     }
     const ink=lane=>['#5278df','#39a572','#be79dd','#da8741','#199fae','#d45c85'][lane%6]
     function Lane({item,width,filtered}){
@@ -624,7 +641,7 @@ window.__ModuleLoader__.load({
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([]),historyList=R.useRef(null),historyDetail=R.useRef(null),commitRequest=R.useRef(0)
       const positions=R.useRef({})
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prResult:null,prAnalysis:null}
       const [s,set]=R.useReducer((a,b)=>{
         const next={...a,...b}
         if(b.data && (b.data.root!==a.data?.root||!b.data[next.group]?.length))next.group=''
@@ -761,6 +778,16 @@ window.__ModuleLoader__.load({
           const summary=await call({action:'lastTurnChanges'},repo,workspace)
           set({ai:summary})
         }
+        if(tab==='pr'){
+          set({pr:null})
+          const remote=prRemoteFor(next,s.prRemote)
+          if(!remote){set({prRemote:''});return}
+          const accounts=next.root?reloadLocalAccounts(next.root):null
+          const username=accountForRemote(remote,accounts)?.username
+          const overview=await call({action:'prOverview',remote,mode:s.prMode||'branch',...(username?{username}:{})},repo,workspace)
+          const {base}=prBaseOptions(overview,next.branch,s.prBase)
+          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:s.prMode||'branch',prBase:base})
+        }
       }
       const open=()=>task(async()=>{
         const {workspace,repos}=await call({action:'repositories'})
@@ -769,6 +796,21 @@ window.__ModuleLoader__.load({
         try{await refresh('status',repo,workspace);set({repos})}
         catch(e){if(!data)set({page:'repositories',repo:'.'});throw e}
       })
+      function openPr(next={}){
+        return task(async()=>{
+          if(!data?.root)return
+          const remote=next.remote??(s.prRemote||prRemoteFor(data,s.prRemote))
+          const mode=next.mode??s.prMode??'branch'
+          const remoteChanged=!!remote&&remote!==s.prRemote
+          set({pr:null,prRemote:remote,prMode:mode,prResult:null,prAnalysis:null,...(remoteChanged?{prTitleText:'',prBody:'',prDraft:false,prBase:''}:{})})
+          if(!remote)return
+          const accounts=reloadLocalAccounts(data.root)
+          const username=accountForRemote(remote,accounts)?.username
+          const overview=await call({action:'prOverview',remote,mode,...(username?{username}:{})})
+          const {base}=prBaseOptions(overview,data.branch,s.prBase)
+          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:mode,prBase:base})
+        })
+      }
       function reloadLocalAccounts(root){
         const accounts=readLocalAccounts(root)
         set(accounts)
@@ -856,7 +898,7 @@ window.__ModuleLoader__.load({
         }
         const payload=accountUsername?{...wireRequest,username:accountUsername}:wireRequest
         try{result=await call({...payload,snapshot:data?.snapshot})}catch(e){
-          if(data&&!data.empty&&!s.page&&action!=='draft'){
+          if(data&&!data.empty&&!s.page&&!['draft','prCreate','prDraft','ciAnalyze'].includes(action)){
             try{await refresh('status')}catch{set({...closed,data:null})}
           }
           if(action==='commitPush'&&e.message.includes('本地提交已成功'))set({msg:'',amending:false})
@@ -868,6 +910,19 @@ window.__ModuleLoader__.load({
         }
         if(action==='checkDivergence'){
           return set({ask:{action:'rebasePush',remote:targetRemote,hash:result.hash},divergence:result,typed:''})
+        }
+        if(action==='prDraft'){
+          set({prTitleText:result.title,prBody:result.body,ask:null,notice:t('prDraftGenerated'),error:''})
+          return
+        }
+        if(action==='ciAnalyze'){
+          set({prAnalysis:result,ask:null,notice:'',error:''})
+          return
+        }
+        if(action==='prCreate'){
+          set({prResult:result,prTitleText:'',prBody:'',prDraft:false,ask:null,notice:t('prCreated'),error:''})
+          await refresh(tab)
+          return
         }
         set({notice:t(action==='stageHunk'&&request.staged?'unstageHunk':action)+' · '+t('done')})
         if(action==='remoteSave'){
@@ -1176,22 +1231,26 @@ window.__ModuleLoader__.load({
       }
       const back=()=>set({[s.ask?'ask':s.page?'page':s.menu?'menu':s.detail?'detail':'commit']:null,error:'',notice:''})
       function review(){
-        const {action:a,value,path,hash,mode,name,email,includeUntracked,staged}=s.ask
+        const {action:a,value,path,hash,mode,name,email,includeUntracked,staged,base,title,body,remote}=s.ask
         const ds=draftSource()
         const risky=['deleteRemote','remoteRemove','deleteUntracked','drop','clear','abortMerge','revert','revertAll','deleteTag','discardHunk'].includes(a)
         const typed=a==='deleteRemote'||a==='remoteRemove'?value:a==='clear'?'CLEAR':a==='revertAll'?'DISCARD':a==='reset'?hash.slice(0,8):''
         const target=path||value||hash||(a==='push'?data.upstream||'origin/'+data.branch:a==='stage'?t('stageAll'):a==='unstage'?t('unstageAll'):data?.branch||'main')
-        const direction=a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:a==='pushTag'?value+' → '+s.ask.remote:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
-        const label=a==='merge'&&mode!=='ff-only'?mode:a==='create'&&(mode==='stay'||hash)?'stay':a==='stash'&&includeUntracked?'saveStash':a
+        const direction=a==='prCreate'?(remote||'')+' · '+data.branch+' → '+base:a==='prDraft'?data.branch+' → '+base:a==='ciAnalyze'?'#'+value:a==='rename'?value+' → '+path:a==='merge'?target+' → '+data.branch:a==='identitySave'?name+' <'+email+'>':a==='clone'?value+' → '+s.workspace+'/'+(name||'.'):a==='reset'?data.branch+' → '+hash:a==='pushTag'?value+' → '+s.ask.remote:['push','switch','create'].includes(a)?(hash||data.branch)+' → '+target:target
+        const label=a==='merge'&&mode!=='ff-only'?mode:a==='create'&&(mode==='stay'||hash)?'stay':a==='stash'&&includeUntracked?'saveStash':a==='prCreate'&&s.pr?.provider==='gitlab'?'mrCreate':a
         const chooseRemote=()=>s.remoteList.length>1&&h('div',{className:'row'},...s.remoteList.map(item=>btn((s.ask.remote===item.name?'✓ ':'')+item.name+' · '+t(item.provider||'custom'),()=>choosePushRemote(item.name),false,s.ask.remote===item.name?'active':'')))
         const selected=s.remoteList.find(item=>item.name===s.ask.remote)
         const unsafeTarget=!selected?.address||selected.multiple||(selected.pushOnly&&selected.pushAddress!==selected.address)
         const checkBlocked=changed||data?.merging||unsafeTarget
         return h('section',null,h('strong',null,t('review')+' · '+t(label)),
-          !['githubLogin','draft','githubLogout','remoteSave','push','pushTag','undoCommit','commitPush','revertCommit','rebasePush'].includes(a)&&h('div',{className:'mono box'},direction),
+          !['githubLogin','draft','githubLogout','remoteSave','push','pushTag','undoCommit','commitPush','revertCommit','rebasePush','prCreate','prDraft','ciAnalyze'].includes(a)&&h('div',{className:'mono box'},direction),
           a==='revertCommit'&&h('div',null,h('strong',null,t('revertCommitTitle')),h('div',{className:'mono box'},value),h('p',null,t('revertCommitWarning'))),
           a==='discardHunk'&&h('div',null,h('p',{className:'bad'},t('discardHunkWarning')),h('div',{className:'mono'},path+(s.ask.value?' · '+s.ask.value:'')),
             h('div',{className:'aiHunk'},(s.ask.rows||[]).map((row,j)=>h('span',{key:j,className:'aiLine '+(row.kind==='add'?'add':row.kind==='del'?'del':'')},(row.kind==='add'?'+':row.kind==='del'?'-':' ')+row.content)))),
+          a==='prCreate'&&h('div',null,h('strong',null,t(s.pr?.provider==='gitlab'?'mrCreate':'prCreate')),h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+'\n'+data.branch+' → '+base+' · '+(mode==='draft'?t('prDraftBadge'):t('prStateOpen'))),
+            h('div',{className:'mono box'},(title||'')+'\n\n'+(body||'')),h('p',{className:'bad'},t('prCreateConfirmHint'))),
+          a==='prDraft'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+'\n'+data.branch+' → '+base),h('p',{className:'bad'},t('prAiDraftPrivacy'))),
+          a==='ciAnalyze'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+' · #'+value+(name?'\n'+name:'')),h('p',{className:'bad'},t('prCiPrivacy'))),
           a==='commitPush'&&h('div',null,h('strong',null,t('message')),h('div',{className:'mono box'},value),
             chooseRemote(),
             h('strong',null,t('commitPushTarget')+' · '+s.remote.remote),h('div',{className:'mono box'},data.branch+' → '+s.remote.ref.replace(/^refs\/heads\//,'')+'\n'+(s.remote.address||t('remoteHidden'))),
@@ -1348,6 +1407,82 @@ window.__ModuleLoader__.load({
                     file.added!==null&&file.added!==undefined&&h('small',null,'+'+file.added+' −'+(file.deleted??0)))))
             })),h('div',{className:'viewer'},aiDiffView())))
       }
+      function prView(){
+        const o=s.pr,remotes=data?.remotes||[],selectedRemote=prRemoteFor(data,s.prRemote)
+        const toolbar=h('div',{className:'prToolbar'},
+          h('label',null,t('prRemote'),h('select',{value:selectedRemote,disabled:busy,'aria-label':t('prRemote'),onChange:e=>openPr({remote:e.target.value})},
+            ...(remotes.length?remotes.map(name=>h('option',{key:name,value:name},name)):[h('option',{key:'',value:''},t('noRemote'))]))),
+          h('div',{className:'row'},
+            h('button',{type:'button',disabled:busy,'aria-pressed':s.prMode!=='all',className:s.prMode!=='all'?'active':'',onClick:()=>openPr({mode:'branch'})},t('prThisBranch')),
+            h('button',{type:'button',disabled:busy,'aria-pressed':s.prMode==='all',className:s.prMode==='all'?'active':'',onClick:()=>openPr({mode:'all'})},t('prAllOpen'))),
+          o&&h('span',{className:'sub'},o.platform+' · '+(o.repoUrl||o.path)),
+          o&&h('span',{className:'sub'},t('prCurrent')+' · '+o.branch))
+        const resultBanner=s.prResult&&h('div',{className:'notice ok'},t('prCreated')+' · '+s.prResult.platform+' #'+s.prResult.number+' · ',s.prResult.url?h('a',{href:s.prResult.url,target:'_blank',rel:'noopener noreferrer'},s.prResult.title||s.prResult.url):s.prResult.title)
+        if(!o)return h('div',{className:'prPage'},toolbar,resultBanner,
+          remotes.length===0?h('div',{className:'placeholder compareEmpty'},h('span',null,t('prNoRemote')),btn(t('remoteManage'),()=>task(credentials)))
+            :h('div',{className:'placeholder'},busy?t('busy'):btn(t('reload'),()=>load('pr'))))
+        const options=prBaseOptions(o,data.branch,s.prBase)
+        const base=options.bases.includes(s.prBase)?s.prBase:options.base
+        const gitlab=o.provider==='gitlab'
+        const createLabel=t(gitlab?'mrCreate':'prCreate')
+        const titleLabel=t(gitlab?'mrTitleField':'prTitleField')
+        const bodyLabel=t(gitlab?'mrBodyField':'prBodyField')
+        const stateLabel=pr=>t(pr.draft&&pr.state==='open'?'prDraftBadge':pr.state==='merged'?'prStateMerged':pr.state==='closed'?'prStateClosed':'prStateOpen')
+        const checkStateLabel=state=>t({success:'prCheckSuccess',failure:'prCheckFailure',pending:'prCheckPending',cancelled:'prCheckCancelled',skipped:'prCheckSkipped',neutral:'prCheckNeutral'}[state]||'prCheckUnknown')
+        const checksText=pr=>{
+          if(!pr.checksSupported)return t('prChecksUnsupported')
+          const checks=pr.checks||[]
+          if(pr.checksState==='success')return t('prChecksSuccess')+(checks.length?' · '+checks.length:'')
+          if(pr.checksState==='failure')return t('prChecksFailure')+' · '+checks.filter(c=>c.state==='failure').length+'/'+checks.length
+          if(pr.checksState==='pending')return t('prChecksPending')
+          if(pr.checksState==='none')return t('prChecksNone')
+          return t('prChecksUnknown')
+        }
+        const language=ctx.locale.getLocale().active
+        const createForm=h('div',{className:'prCard prForm'},
+          h('strong',null,createLabel),h('p',{className:'sub'},t('prCreateHint')),
+          h('div',{className:'prFormRow'},
+            h('label',null,t('prTarget'),h('select',{value:base,disabled:busy||!options.bases.length,'aria-label':t('prTarget'),onChange:e=>set({prBase:e.target.value})},
+              ...(options.bases.length?options.bases.map(name=>h('option',{key:name,value:name},name)):[h('option',{key:'',value:''},t('prNoBase'))]))),
+            h('label',null,titleLabel,h('input',{type:'text',value:s.prTitleText,disabled:busy,placeholder:t('prTitlePlaceholder'),'aria-label':titleLabel,maxLength:256,onChange:e=>set({prTitleText:e.target.value,error:''})}))),
+          h('label',null,bodyLabel,h('textarea',{rows:5,value:s.prBody,disabled:busy,placeholder:t('prBodyPlaceholder'),'aria-label':bodyLabel,maxLength:30000,onChange:e=>set({prBody:e.target.value})})),
+          h('div',{className:'row'},
+            h('label',{className:'prInline'},h('input',{type:'checkbox',checked:s.prDraft,disabled:busy,onChange:e=>set({prDraft:e.target.checked})}),t('prDraftMode')),
+            btn(t(gitlab?'mrAiDraft':'prAiDraft'),()=>{
+              if(!base)return set({error:t('prNoBase'),notice:''})
+              ask('prDraft',undefined,{base,remote:o.remote,username:o.username||undefined,language})
+            },!base||busy||data.branch==='(detached)'||data.head==='(initial)','active'),
+            btn(createLabel,()=>{
+              if(!base)return set({error:t('prNoBase'),notice:''})
+              if(!s.prTitleText.trim())return set({error:t('prNeedTitle'),notice:''})
+              ask('prCreate',o.repoUrl,{base,remote:o.remote,username:o.username||undefined,title:s.prTitleText,body:s.prBody,mode:s.prDraft?'draft':'ready',hash:data.head,branch:data.branch})
+            },!base||!s.prTitleText.trim()||busy||data.branch==='(detached)'||data.head==='(initial)')))
+        const list=o.prs.length===0?h('div',{className:'placeholder compareEmpty'},t('prNoPrs')):
+          o.prs.map(pr=>{
+            const failed=(pr.checks||[]).filter(c=>c.state==='failure')
+            return h('div',{key:pr.number,className:'prCard'},
+              h('div',{className:'prTitleRow'},h('strong',null,'#'+pr.number+' '+pr.title),h('span',{className:'prBadge '+pr.state},stateLabel(pr))),
+              h('div',{className:'sub'},(pr.head?.ref||'?')+' → '+(pr.base?.ref||'?')+(pr.author?' · '+pr.author:'')+(pr.mergeStatus?' · '+t('prMergeStatus')+' '+pr.mergeStatus:'')),
+              h('div',{className:'row'},
+                pr.url&&h('a',{href:pr.url,target:'_blank',rel:'noopener noreferrer'},t('prOpenLink')),
+                h('span',{className:'prBadge '+(pr.checksSupported?pr.checksState:'unknown')},checksText(pr)),
+                pr.checksSupported&&failed.length>0&&btn(t('prAiAnalyze'),()=>ask('ciAnalyze',String(pr.number),{remote:o.remote,username:o.username||undefined,language,name:failed.map(c=>c.name).join(', ')}),busy,'active')),
+              pr.checksError&&h('small',{className:'bad'},t('prChecksError')+pr.checksError),
+              (pr.checks||[]).length>0&&h('details',{key:pr.number+':'+pr.checksState,open:pr.checksState==='failure'},h('summary',null,t('prChecksCount',{count:pr.checks.length})+' · '+t('prChecksList')),
+                h('div',{className:'prChecks'},pr.checks.map((check,i)=>h('div',{key:check.id||i,className:'row list'},
+                  h('span',{className:'prBadge '+check.state},checkStateLabel(check.state)),
+                  check.url?h('a',{href:check.url,target:'_blank',rel:'noopener noreferrer'},check.name):h('span',null,check.name),
+                  check.allowFailure&&h('small',{className:'sub'},t('prAllowFailure')),
+                  check.description&&h('small',{className:'sub'},check.description))))),
+              s.prAnalysis&&s.prAnalysis.prNumber===pr.number&&h('div',{className:'prAnalysis'},
+                h('div',{className:'row'},h('strong',{className:'grow'},t('prAnalysisFor')+' #'+pr.number),btn(t('prCopyAnalysis'),()=>copyValue(s.prAnalysis.analysis,'prCopyAnalysis'))),
+                h('pre',{'aria-label':t('prAnalysisFor')},s.prAnalysis.analysis),
+                h('small',{className:'sub'},s.prAnalysis.platform+' · '+t('prChecksCount',{count:s.prAnalysis.checks.length})+' · '+t('prChars',{count:s.prAnalysis.excerptChars}))))
+          })
+        return h('div',{className:'prPage'},toolbar,resultBanner,createForm,
+          h('div',{className:'row',style:{justifyContent:'space-between'}},h('strong',null,t('prHeadline')),btn(t('refresh'),()=>load('pr'),busy)),list,
+          o.prsLimited&&h('p',{className:'sub'},t('prMoreNote')))
+      }
       function body() {
         if(s.ask)return review()
         if(s.page==='repositories')return picker()
@@ -1358,6 +1493,7 @@ window.__ModuleLoader__.load({
         if(s.menu||s.tab==='stashTab')return actions()
         if(s.tab==='compare')return compareView()
         if(s.tab==='ai')return aiView()
+        if(s.tab==='pr')return prView()
         return s.tab==='status'?status():s.tab==='branches'?branches():history()
       }
       const wide=s.tab==='status'&&!depth||s.tab==='history'&&!depth||(s.tab==='compare'||s.tab==='ai')&&!depth||s.commit&&s.detail
@@ -1370,7 +1506,7 @@ window.__ModuleLoader__.load({
             sessionId&&!s.ask&&h('label',{className:'autoRefresh',title:t('refreshPaused')},h('input',{type:'checkbox',checked:autoRefresh,disabled:busy,onChange:e=>setAutoRefresh(e.target.checked)}),t('autoRefresh')+' · '+t('refreshSeconds',{seconds:15})),
           ),
             data&&h('div',{className:'row sub'},h('span',{className:'grow clip',title:data.root},data.root),(depth||s.tab!=='status')&&data.branch&&h('strong',{className:'accent'},data.branch),(depth||s.tab!=='status')&&data.upstream&&h('span',null,data.upstream,'  ↑ ',data.ahead,'  ↓ ',data.behind))),
-          depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','history','compare','ai','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
+          depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','history','pr','compare','ai','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           sessionId?body():h('section',{className:'placeholder'},t('selectSession'))))
     }

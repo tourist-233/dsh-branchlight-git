@@ -53,7 +53,7 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       assert.equal(route,'branchlight-git/operate')
       const action=payload.request.action
       calls.push({...payload.request})
-      const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace'])
+      const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','title','body','base','branch','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace'])
       if(Object.keys(payload.request).some(key=>!allowed.has(key)))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
       if(action==='repositories')return {ok:true,value:{workspace:'C:/sample',repos:['.']}}
       if(action==='status')return {ok:true,value:{...status,empty:payload.request.repo==='.'?status.empty:false}}
@@ -92,6 +92,10 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
         if(payload.request.path!=='src/app.js')return {ok:false,error:{message:'该文件没有可用的上一轮修改内容。'}}
         return {ok:true,value:{source:'workspace',turn:7,path:'src/app.js',diff:{kind:'text',path:'src/app.js',display:'src/app.js',before:true,after:true,coarse:false,hunks:[{oldStart:1,oldLines:1,newStart:1,newLines:1,lines:['-old','+new']}]}}}
       }
+      if(action==='prOverview')return {ok:true,value:{provider:'github',platform:'GitHub',host:'github.com',owner:'alice',repo:'project',path:'alice/project',repoUrl:'https://github.com/alice/project',remote:payload.request.remote,branch:'main',head:'a'.repeat(40),defaultBranch:'main',baseBranches:['develop','release'],mode:payload.request.mode||'branch',term:'Pull Request',checksSupported:true,prs:[{number:12,title:'Add tooling',state:'open',draft:false,author:'alice',url:'https://github.com/alice/project/pull/12',head:{ref:'main',sha:'a'.repeat(40)},base:{ref:'develop'},mergeStatus:'clean',checksSupported:true,checksState:'failure',checksError:'',checksNote:'',checks:[{id:'11',name:'tests',state:'failure',description:'Tests failed',url:'https://github.com/alice/project/actions/runs/1'},{id:'status:build',name:'build',state:'success',description:'passed',url:''}]}]}}
+      if(action==='prDraft')return {ok:true,value:{title:'Generated PR title',body:'Generated description'}}
+      if(action==='prCreate')return {ok:true,value:{provider:'github',platform:'GitHub',term:'Pull Request',number:42,url:'https://github.com/alice/project/pull/42',title:payload.request.title,state:'open',draft:payload.request.mode==='draft'}}
+      if(action==='ciAnalyze')return {ok:true,value:{provider:'github',platform:'GitHub',prNumber:Number(payload.request.value),checks:['tests'],excerptChars:120,analysis:'Likely cause: assertion mismatch.'}}
       if(['stageHunk','discardHunk','stage','unstage'].includes(action))return {ok:true,value:true}
       if(action==='accountStore')return {ok:true,value:{ok:true}}
       if(action==='identitySave')return {ok:true,value:{name:payload.request.name,email:payload.request.email,localName:payload.request.name,localEmail:payload.request.email}}
@@ -564,4 +568,44 @@ test('right-side review ignores a stale diff response after another file is sele
   let current
   walk(h.tree,node=>{if(!current&&node.type==='button'&&String(node.props?.className).includes('selected'))current=node})
   assert.equal(textOf(current),'src/app.js','selection highlight stays on the file whose diff is shown')
+})
+
+test('PR tab lists pull requests and CI checks, then analyzes a failed check after confirmation',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'pr').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='prOverview'&&call.remote==='origin'&&call.mode==='branch'))
+  const text=textOf(h.tree)
+  assert(text.includes('prHeadline')&&text.includes('#12 Add tooling')&&text.includes('tests')&&text.includes('prChecksFailure'))
+  await button(h.tree,'prAllOpen').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='prOverview'&&call.mode==='all'),'mode switch reloads open PRs')
+  await button(h.tree,'prAiAnalyze').props.onClick()
+  assert(textOf(h.tree).includes('prCiPrivacy'))
+  assert(!h.calls.some(call=>call.action==='ciAnalyze'),'failure analysis waits for explicit confirmation')
+  await button(h.tree,'confirm · ciAnalyze').props.onClick();await tick()
+  const analysis=h.calls.find(call=>call.action==='ciAnalyze')
+  assert.equal(analysis.value,'12');assert.equal(analysis.name,'tests');assert(analysis.language)
+  assert(textOf(h.tree).includes('Likely cause: assertion mismatch.')&&textOf(h.tree).includes('prAnalysisFor #12'))
+})
+
+test('AI drafts PR fields without creating a PR and creation requires confirmation',async()=>{
+  const h=harness();h.renderConversation('local-session');await tick()
+  await button(h.tree,'pr').props.onClick();await tick()
+  assert(button(h.tree,'prCreate').props.disabled,'empty title keeps creation disabled')
+  await button(h.tree,'prAiDraft').props.onClick()
+  assert(textOf(h.tree).includes('prAiDraftPrivacy'))
+  assert(!h.calls.some(call=>call.action==='prDraft'),'AI draft waits for confirmation')
+  await button(h.tree,'confirm · prDraft').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='prDraft'&&call.base==='develop'))
+  assert.equal(inputByLabel(h.tree,'prTitleField').props.value,'Generated PR title')
+  assert(!h.calls.some(call=>call.action==='prCreate'),'AI draft never creates the PR')
+  const beforeOverview=h.calls.filter(call=>call.action==='prOverview').length
+  await button(h.tree,'prCreate').props.onClick()
+  assert(textOf(h.tree).includes('prCreateConfirmHint'))
+  assert(!h.calls.some(call=>call.action==='prCreate'),'PR creation waits for confirmation')
+  await button(h.tree,'confirm · prCreate').props.onClick();await tick()
+  const created=h.calls.find(call=>call.action==='prCreate')
+  assert.equal(created.title,'Generated PR title');assert.equal(created.body,'Generated description')
+  assert.equal(created.base,'develop');assert.equal(created.mode,'ready');assert.equal(created.hash,'a'.repeat(40))
+  assert(textOf(h.tree).includes('prCreated'))
+  assert(h.calls.filter(call=>call.action==='prOverview').length>beforeOverview,'PR list refreshes after creation')
 })

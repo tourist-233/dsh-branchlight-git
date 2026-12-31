@@ -3,6 +3,7 @@ import { repositories, resolveRepo, clone } from './repos.js'
 import { identity } from './identity.js'
 import { draft } from './draft.js'
 import { lastTurnChanges, lastTurnDiff } from './lastturn.js'
+import { collab, COLLAB_ACTIONS } from './collab.js'
 import { realpath, lstat } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { join, relative, resolve, sep } from 'node:path'
@@ -17,7 +18,7 @@ const globalAccount = ['githubAccounts','githubLogin','githubLogout','credential
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','checkDivergence','rebasePush','stash','pop','tag','pushTag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
-const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host']
+const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host','title','body','base','branch']
 const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace']
 
 async function editFile(root,path) {
@@ -34,10 +35,10 @@ async function editFile(root,path) {
 async function run(ctx, sessionId, request, signal, fromUI) {
   if (!request || typeof request !== 'object' || Array.isArray(request) ||
       Object.keys(request).some(key => !fields.includes(key)) ||
-       !(reads.includes(request.action) || (fromUI && [...writes,...account,...globalAccount,'clone','init','draft','edit','remoteInfo'].includes(request.action))) ||
+       !(reads.includes(request.action) || (fromUI && ([...writes,...account,...globalAccount,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
       [request.staged,request.includeUntracked,request.ignoreWhitespace].some(v=>v!==undefined && typeof v!=='boolean') ||
       [request.offset,request.limit,request.hunk,request.turn].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
-      strings.map(k=>request[k]).some(v => v !== undefined && (typeof v !== 'string' || v.length > 32768 || v.includes('\0')))) {
+      strings.some(k=>request[k] !== undefined && (typeof request[k] !== 'string' || request[k].length > (k==='body'?65536:32768) || request[k].includes('\0')))) {
     throw Error('Invalid or unsupported Git request')
   }
   if (fromUI && globalAccount.includes(request.action)) return identity(process.cwd(),request,signal)
@@ -64,6 +65,7 @@ async function run(ctx, sessionId, request, signal, fromUI) {
   const root=plain ? await realpath(cwd) : await resolveRepo(cwd,repo)
   if (sessionAccount.includes(action)) return identity(root,request,signal)
   if (action==='edit') return editFile(root,request.path)
+  if (COLLAB_ACTIONS.includes(action)) return collab(ctx,{root,request,session,signal})
   if (action==='draft') {
     const stagedPatch=await operate(root,{action:'stagedPatch'},signal)
     const patch=stagedPatch.trim()?stagedPatch:await operate(root,{action:'worktreePatch'},signal)
