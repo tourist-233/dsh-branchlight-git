@@ -3,16 +3,21 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
-test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
+function loadPlugin(){
   let loaded
   vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{
     window:{__ModuleLoader__:{load(definition){loaded=definition}}},
   },{filename:'client.js'})
-  assert.equal(loaded.id,'dsh-branchlight-git')
   const plugin=loaded.factory(id=>{
     assert.equal(id,'react')
     return {createElement(){},Fragment:Symbol('Fragment')}
   })
+  return {loaded,plugin}
+}
+
+test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
+  const {loaded,plugin}=loadPlugin()
+  assert.equal(loaded.id,'dsh-branchlight-git')
   assert.deepEqual([...plugin.inject].sort(),['connection','layout','locale','slots'])
   const patch=plugin.parsePatch('diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n@@ -8,2 +8,2 @@\n next\n-before\n+after\n')
   assert.equal(patch.hunks.length,2)
@@ -49,12 +54,33 @@ test('Branchlight registers sidebar, main panel and conversation tabs',()=>{
   })
   assert.deepEqual(registrations.map(entry=>entry.options.name).sort(),['conversation.view','main','sidebar.panellist'])
   const view=registrations.find(entry=>entry.options.name==='conversation.view')
-  assert.equal(view.options.id,'branchlight-git')
+  assert.match(view.options.id,/^branchlight-git-[a-z0-9]+-[a-z0-9]+$/)
   assert.equal(view.options.order,40)
   assert.equal(view.options.label(),'sessionTitle')
   assert.equal(locales.find(item=>item.language==='zh').messages.sessionTitle,'Git')
   assert.equal(typeof view.component,'function')
   const main=registrations.find(entry=>entry.options.name==='main')
   assert.equal(main.options.key,'branchlight-git')
-  assert.equal(registrations.find(entry=>entry.options.name==='sidebar.panellist').options.label(),'sidebarTitle')
+  const sidebar=registrations.find(entry=>entry.options.name==='sidebar.panellist')
+  assert.equal(sidebar.options.id,'branchlight-git')
+  assert.equal(sidebar.options.label(),'sidebarTitle')
+})
+
+test('Git View never reclaims a saved selection after the page reloads',()=>{
+  const viewId=()=>{
+    const {plugin}=loadPlugin(),registrations=[]
+    plugin.apply({
+      effect(fn){return fn()},
+      locale:{register(){return ()=>{};},bind(){return key=>key}},
+      slots:{inject(slot,fn){fn()},register(options,component){registrations.push({options,component});return ()=>{};}},
+    })
+    return registrations.find(entry=>entry.options.name==='conversation.view').options.id
+  }
+  const previousBoot=viewId(),currentBoot=viewId()
+  assert.notEqual(previousBoot,currentBoot,'each page load registers a fresh View id')
+  // Mirrors the installed host's resolveActiveView fallback rule.
+  const tabs=[{id:'chat'},{id:currentBoot}]
+  const resolveActiveView=(tabs,selectedId)=>tabs.find(view=>view.id===selectedId)??tabs.find(view=>view.id==='chat')
+  assert.equal(resolveActiveView(tabs,previousBoot).id,'chat','a saved Git selection falls back to Chat after reopening')
+  assert.equal(resolveActiveView(tabs,currentBoot).id,currentBoot,'clicking Git in the current page load still opens Git')
 })

@@ -1077,6 +1077,10 @@ window.__ModuleLoader__.load({
     return {inject:['slots','locale','connection','layout'],parsePatch,buildFileTree,mergeHistory,Panel:SessionWorkbench,SessionWorkbench,GeneralSettings,apply(ctx){
       for(const [i,lang] of ['zh','en'].entries())ctx.effect(()=>ctx.locale.register('branchlightGit',lang,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))))
       const id='branchlight-git',t=ctx.locale.bind('branchlightGit')
+      // The host restores each session's last selected View. Scope this View's
+      // id to the current page load so a saved Git selection cannot replace
+      // Chat after reopening DSH; explicit Git clicks still persist for this run.
+      const viewId=`${id}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8).padEnd(6,'0')}`
       function ConversationGit({sessionId,useSessionStatus}){
         const pendingInteraction=useSessionStatus?.(snapshot=>!!snapshot.get(sessionId)?.pendingInteraction)
         return h(SessionWorkbench,{key:sessionId,sessionId,ctx,GitIcon,pendingInteraction})
@@ -1087,7 +1091,7 @@ window.__ModuleLoader__.load({
       }
       ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:id,locale:'branchlightGit'},()=>h(GeneralSettings,{ctx})))
       ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:11,label:()=>t('sidebarTitle'),locale:'branchlightGit'},GitIcon))
-      ctx.slots.inject('conversation.view',()=>ctx.slots.register({name:'conversation.view',id,order:40,label:()=>t('sessionTitle'),locale:'branchlightGit'},ConversationGit))
+      ctx.slots.inject('conversation.view',()=>ctx.slots.register({name:'conversation.view',id:viewId,order:40,label:()=>t('sessionTitle'),locale:'branchlightGit'},ConversationGit))
     }}
   }
 })
