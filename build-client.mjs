@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { createSettings } from './settings/client.js'
 import { createAccountStore } from './settings/accounts.js'
+import { createPreferences } from './settings/preferences.js'
 import { createWorkbench } from './workbench.js'
 
 // DSH evaluates one classic script. Embed self-contained factories, not ESM
@@ -13,8 +14,9 @@ window.__ModuleLoader__.load({
   factory(require) {
     const R = require('react')
     const accounts = (${createAccountStore})()
-    const settings = (${createSettings})(R, accounts)
-    return (${createWorkbench})(R, accounts, settings)
+    const preferences = (${createPreferences})(R)
+    const settings = (${createSettings})(R, accounts, preferences)
+    return (${createWorkbench})(R, accounts, settings, preferences)
   }
 })
 `.replace(/\r\n/g,'\n')

@@ -155,7 +155,7 @@ export async function operate(cwd, request, signal) {
       })
       return result.stdout
     } catch(e) {
-      if(args[0]==='config'&&args.includes('--get-all')&&e.code===1)return ''
+      if(args[0]==='config'&&(args.includes('--get-all')||args.includes('--get'))&&e.code===1)return ''
       if (args[0]==='diff' && args.includes('--no-index') && e.code === 1 && e.stdout) return e.stdout
       if (args[0]==='merge-base' && e.code===1) throw Error(args.includes('--is-ancestor')?'分支尚未合入当前分支，不能删除。':'找不到共同祖先，请检查分支或浅克隆历史。')
       const detail=e.stderr || e.stdout || (e.code!==undefined?`Git 命令执行失败（退出码 ${e.code}）`:'Git failed')
@@ -182,7 +182,18 @@ export async function operate(cwd, request, signal) {
     catch(e) {
       if (!e.message.includes('not a git repository')) throw e
       if (action === 'status') return {root,empty:true}
-      if (action === 'init') return git('init','-b','main')
+      if (action === 'init') {
+        // Read the user's configured default branch without ever writing global
+        // configuration; fall back to main only when it is not set.
+        const configured = (await git('config','--global','--get','init.defaultBranch')).trim()
+        if (!configured) return git('init','-b','main')
+        let valid = false
+        if (!configured.startsWith('-') && !configured.includes('@{') && !/[\x00-\x1f\x7f]/.test(configured)) {
+          try { await git('check-ref-format','--branch',configured); valid = true } catch {}
+        }
+        check(valid, '全局 init.defaultBranch 不是有效的分支名称，请在 Git 通用设置中修正或取消该配置。')
+        return git('init','-b',configured)
+      }
       throw e
     }
     check(relative(root,await realpath(top)) === '', `Open repository root: ${top}`)

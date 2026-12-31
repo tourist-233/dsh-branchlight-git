@@ -34,9 +34,110 @@ window.__ModuleLoader__.load({
   }
   return {accountKey,globalDefaultKey,globalSignatureKey,providers,providerHosts,activeKey,remoteAccountsKey,readJSON,writeJSON,validProfile,readLocalAccounts,defaultProfile}
 })()
-    const settings = (function createSettings(R, accounts) {
+    const preferences = (function createPreferences(R, storage) {
+  const key='branchlight-git:preferences:v1'
+  const items=[]
+  const add=(group,key,zh,en,defaultValue,options,help,maxLength)=>items.push({group,key,label:[zh,en],defaultValue,options,help,maxLength})
+  const numbers=(values,zh='',en='')=>values.map(n=>[n,n+zh,n+en])
+  const auto=['auto','自动','Automatic']
+  const tabs=[['status','状态','Status'],['branches','分支','Branches'],['worktrees','工作树','Worktrees'],['history','历史','History'],['compare','比较','Compare'],['ai','AI 改动','AI changes'],['stashTab','储藏','Stashes'],['pr','PR 与 CI','PR & CI']]
+  add('display','startTab','打开 Git 时显示','Initial Git tab','status',tabs,['不改变对话入口。打开 PR 页会查询远程平台。','Does not replace Chat. Opening PR queries the remote service.'])
+  add('display','rememberTab','记住每个会话上次的 Git 页面','Remember the last Git tab per session',false,null,['优先于默认页面；返回 PR 页时会查询远程平台。','Overrides the initial tab. Returning to PR queries the remote service.'])
+  add('display','fileView','文件列表','File list','tree',[['tree','文件树','Tree'],['flat','平铺列表','Flat list']])
+  add('display','treeDepth','默认展开目录层数','Expanded directory levels',-1,[[-1,'全部','All'],...numbers([0,1,2,3])])
+  add('display','diffView','差异视图','Diff layout','split',[['split','左右对比','Side by side'],['unified','统一视图','Unified']])
+  add('display','diffFont','差异字号','Diff font size',13,numbers([12,13,14,15,16,18],' px',' px'))
+  add('display','wrap','差异自动换行','Wrap diff lines',false)
+  add('display','ignoreWhitespace','默认忽略空白字符','Ignore whitespace by default',false,null,['过滤后仅供查看，关闭后可逐块操作。','Filtered diffs are read-only. Turn off for hunk actions.'])
+  add('display','historyView','提交历史视图','History view','graph',[['graph','分支图','Graph'],['compact','紧凑列表','Compact list']])
+  add('display','historyLimit','历史每页加载数量','Commits per page',150,numbers([30,50,100,150]))
+  add('display','showCount','显示 Git 标签改动数量','Show change count on Git tab',true)
+  add('display','tabLayout','标签顺序与显示','Tab order and visibility',Object.freeze(['status','branches','worktrees','history','pr','compare','ai','stashTab']),null,['状态页始终保留；隐藏默认页面后将打开状态页。','Status stays available. If the initial tab is hidden, Status opens instead.'])
+  for(const [id,zh,en,on,seconds,choices] of [
+    ['workbench','工作台自动刷新','Workbench auto-refresh',false,15,[5,10,15,30,60]],
+    ['review','右侧审查面板自动刷新','Review panel auto-refresh',true,8,[5,8,15,30]],
+    ['header','Git 标签改动检测','Git tab change detection',true,20,[10,20,30,60]],
+  ]){
+    add('refresh',id+'Refresh',zh,en,on,null,id==='header'?['隐藏数量时不轮询。关闭检测仍可在工作台手动刷新。','No polling when hidden. Manual refresh still works with detection off.']:undefined)
+    add('refresh',id+'Seconds',zh+'间隔',en+' interval',seconds,numbers(choices,' 秒',' s'))
+  }
+  add('git','mergeMode','默认合并方式','Preferred merge strategy','ff-only',[['ff-only','仅快进','Fast-forward only'],['normal','普通合并','Normal merge'],['no-ff','总是创建合并提交','Always create a merge commit']])
+  add('git','includeUntracked','储藏包含未跟踪文件','Include untracked files in stashes',false)
+  add('git','remote','首选推送远程','Preferred push remote','auto',[auto,['origin','优先 origin','Prefer origin'],['upstream','优先当前分支的上游','Prefer tracking remote']])
+  add('git','commitAction','首选提交操作','Preferred commit action','commit',[['commit','提交','Commit'],['commitPush','提交并推送','Commit and push']],['只突出显示按钮，仍须点击并确认。','Highlights the action only. Click and confirmation are still required.'])
+  add('git','compareBase','默认比较分支','Preferred comparison base','auto',[auto,...['main','master','develop'].map(x=>[x,x,x])])
+  const privacy=['保存在本地，确认生成时会发给模型。请勿填写密钥或令牌。','Saved locally and sent to the model on confirmation. Do not enter secrets or tokens.']
+  add('git','commitTemplate','提交说明模板','Commit message template','',null,privacy,2000)
+  add('ai','language','AI 输出语言','AI output language','auto',[['auto','跟随界面','Follow interface'],['zh','中文','Chinese'],['en','英文','English']])
+  add('ai','draft','AI 生成提交说明','AI commit messages',true)
+  add('ai','draftSource','提交差异来源','Commit diff source','auto',[['auto','优先暂存区','Prefer staged'],['staged','仅暂存区','Staged only']])
+  add('ai','conventional','使用 Conventional Commits','Use Conventional Commits',true)
+  add('ai','draftPrompt','提交说明提示词','Commit instructions','',null,privacy,2000)
+  add('ai','prDraft','AI 生成 PR 标题与描述','AI PR titles and descriptions',true)
+  add('ai','prDraftPrompt','PR 提示词','PR instructions','',null,privacy,2000)
+  add('ai','prTemplate','PR 描述模板','PR description template','',null,privacy,2000)
+  add('ai','ciAnalyze','AI 分析 CI 失败','AI CI failure analysis',true)
+  add('ai','ciAnalyzePrompt','CI 分析提示词','CI analysis instructions','',null,privacy,2000)
+  add('ai','excludePatterns','额外排除的敏感文件','Additional sensitive file exclusions','',null,['仅过滤提交和 PR 差异及统计，不过滤提交标题或 CI 日志。用换行或逗号分隔，例如 *.csv, private/*。内置过滤始终开启。','Filters commit and PR diffs and stats, not commit titles or CI logs. Separate by newline or comma, e.g. *.csv, private/*. Built-in filters always apply.'],1000)
+
+  const defaults=Object.freeze(Object.fromEntries(items.map(i=>[i.key,i.defaultValue])))
+  const listeners=new Set()
+  function valid(item,v){
+    if(item.key==='tabLayout'){
+      if(!Array.isArray(v)||v.length!==tabs.length||!v.includes('status'))return false
+      return tabs.every(([id])=>v.includes(id)||v.includes('-'+id))
+    }
+    if(item.options)return item.options.some(([x])=>x===v)
+    if(item.maxLength)return typeof v==='string'&&v.length<=item.maxLength&&!v.includes('\0')
+    return typeof v==='boolean'
+  }
+  function get(){
+    const result={...defaults}
+    try{
+      const raw=JSON.parse((storage??localStorage).getItem(key))
+      for(const item of items)if(valid(item,raw?.[item.key]))result[item.key]=raw[item.key]
+    }catch{}
+    return result
+  }
+  function notify(){const values=get();for(const fn of listeners)fn(values)}
+  function save(patch){
+    const values=get()
+    for(const [name,value] of Object.entries(patch)){
+      const item=items.find(i=>i.key===name)
+      if(!item||!valid(item,value))throw Error('Invalid preference')
+      values[name]=value
+    }
+    ;(storage??localStorage).setItem(key,JSON.stringify(values))
+    notify()
+  }
+  function reset(group){save(Object.fromEntries(items.filter(i=>i.group===group).map(i=>[i.key,i.defaultValue])))}
+  function onStorage(event){if(event.key===key||event.key===null)notify()}
+  function useValues(){
+    const [values,set]=R.useState(R.useMemo(get,[]))
+    R.useEffect(()=>{
+      if(!listeners.size)globalThis.window?.addEventListener?.('storage',onStorage)
+      listeners.add(set)
+      set(get())
+      return ()=>{listeners.delete(set);if(!listeners.size)globalThis.window?.removeEventListener?.('storage',onStorage)}
+    },[])
+    return values
+  }
+  return {items,defaults,get,save,reset,useValues,tabs}
+})(R)
+    const settings = (function createSettings(R, accounts, preferences) {
   const h=R.createElement
   const {accountKey,globalDefaultKey,globalSignatureKey,providers,providerHosts,readJSON,writeJSON,validProfile,readLocalAccounts}=accounts
+  // Keep every helper inside this factory: the client bundle embeds it via Function#toString.
+  const NAV_ICONS={
+    all:['M4 4h6v6H4z','M14 4h6v6h-6z','M4 14h6v6H4z','M14 14h6v6h-6z'],
+    basic:['M4 6h8','M16 6h4','M4 12h3','M11 12h9','M4 18h10','M18 18h2','M12 4v4','M7 10v4','M14 16v4'],
+    accounts:['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z','M4 20c1.5-3.2 4.4-4.6 8-4.6s6.5 1.4 8 4.6'],
+    environment:['M4 5h16v14H4z','M7 9l2.5 2.5L7 14','M12 15h4'],
+    display:['M3 5h18v11H3z','M9 20h6','M12 16v4'],
+    refresh:['M20 11a8 8 0 0 0-14.5-4.2L4 9','M4 4v5h5','M4 13a8 8 0 0 0 14.5 4.2L20 15','M20 20v-5h-5'],
+    git:['M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M6 7v14','M6 9c0 3 3 5 7 5h5','M18 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 16v5'],
+    ai:['M12 3l1.8 4.6L18 9.5l-4.2 1.9L12 16l-1.8-4.6L6 9.5l4.2-1.9L12 3z','M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z'],
+  }
   const labels={
     githubConnected:['GitHub 已连接','GitHub connected'],
     addAccount:['添加另一个 GitHub 账号','Add another GitHub account'],
@@ -67,15 +168,15 @@ window.__ModuleLoader__.load({
     generalSubtitle:['本机账号凭据与默认身份设置；无需打开会话。','Local account credentials and default identity. No session is required.'],
     accountLoginMethods:['账号登录方式','Account sign-in methods'],
     defaultAccount:['新仓库默认身份','Default identity for new repositories'],
-    defaultHelp:['选择一个已保存账号后点击「设为默认」，会立即写入本机 Git 全局署名；之后初始化新仓库时会自动使用它。已有仓库不会被覆盖。','Choose a saved account and click Set default to write the local global Git identity. New repositories initialized afterward use it; existing repositories are not overwritten.'],
+    defaultHelp:['选择一个已保存账号后点击「设为默认」，会立即写入本机 Git 全局署名；之后初始化新仓库时也会把它写入该仓库的本地身份。不会改动已有仓库的本地配置，但未单独设置身份的仓库仍会沿用全局配置。','Choose a saved account and click Set default to write the local global Git identity. New repositories initialized afterward also receive it as their local identity. Existing repositories keep their local configuration, but repositories without their own identity still fall back to the global setting.'],
     setDefault:['设为默认','Set default'],
     defaultSet:['已设为新仓库默认身份','Default identity selected'],
-    noDefault:['还没有设置默认账号。先添加一个手动凭据，或填写下方默认 Git 署名。','No default account is set. Add a manual credential or fill in the default Git identity below.'],
+    noDefault:['还没有设置默认账号。先添加一个手动凭据，或到「基础设置」填写默认 Git 署名。','No default account is set. Add a manual credential, or fill in the default Git identity under Basics.'],
     globalSignature:['默认 Git 署名','Default Git identity'],
     signatureName:['Git 提交姓名','Git commit name'],
     signatureEmail:['Git 提交邮箱','Git commit email'],
     saveSignature:['保存默认署名','Save default identity'],
-    signatureSaved:['默认署名已保存；不会自动覆盖已有仓库。','Default identity saved. Existing repositories will not be changed automatically.'],
+    signatureSaved:['默认署名已保存到本机全局 Git 配置；不会写入已有仓库的本地配置。','Default identity saved to the local global Git configuration. Existing repositories keep their local configuration.'],
     signatureRequired:['请输入有效的提交姓名和邮箱。','Enter a valid commit name and email.'],
     defaultBranchName:['新仓库默认分支','Default branch for new repositories'],
     defaultBranchNameHelp:['只影响之后初始化的新仓库，不会修改现有仓库或当前分支。','Only affects repositories initialized later. Existing repositories and branches are unchanged.'],
@@ -96,13 +197,169 @@ window.__ModuleLoader__.load({
     githubLogout:['退出本机账号','Sign out locally'],
     credentialManager:['Windows 凭据管理器','Windows Credential Manager'],
     gcm:['未检测到 Git Credential Manager','Git Credential Manager unavailable'],
+    settingsEyebrow:['本机通用设置','Local preferences'],
+    categoryAll:['全部概览','All settings'],
+    categoryBasic:['基础设置','Basics'],
+    categoryAccounts:['账号与凭据','Accounts & credentials'],
+    categoryEnvironment:['Git 环境','Git environment'],
+    categoryDisplay:['界面与显示','Interface & display'],
+    categoryRefresh:['自动刷新','Auto refresh'],
+    categoryGit:['提交与同步','Commit & sync'],
+    categoryAi:['AI 助手','AI assistant'],
+    categoryBasicDesc:['新仓库的默认分支与默认 Git 署名。','Default branch and Git identity for new repositories.'],
+    categoryAccountsDesc:['管理本机账号、登录方式与凭据。','Manage local accounts, sign-in methods and credentials.'],
+    categoryEnvironmentDesc:['检查本机 Git 与凭据管理器。','Inspect local Git and Git Credential Manager.'],
+    categoryDisplayDesc:['Git 工作台的初始页面、文件与差异视图、提交历史显示和标签改动计数。','Initial Git tab, file and diff views, commit history display and Git tab change count.'],
+    categoryRefreshDesc:['工作台、右侧审查面板与 Git 标签改动检测的自动刷新开关和间隔。','Auto-refresh switches and intervals for the workbench, review panel and Git tab change detection.'],
+    categoryGitDesc:['合并、储藏、推送、提交与比较的默认选择，以及提交说明模板。','Preferred merge, stash, push, commit and comparison defaults, plus the commit message template.'],
+    categoryAiDesc:['AI 生成提交说明、PR 文案与 CI 失败分析的开关、输出语言、提示词及敏感文件排除规则。','Toggles, output language, instructions and sensitive-file exclusions for AI commit messages, PR drafts and CI analysis.'],
+    settingsCategories:['设置分类','Settings categories'],
+    settingsSearch:['搜索全部设置…','Search all settings…'],
+    settingsSearchLabel:['搜索设置','Search settings'],
+    clearSearch:['清除搜索','Clear search'],
+    searchResults:['找到 {count} 项匹配的设置','{count} matching settings'],
+    noSearchResults:['没有找到匹配的设置，换个关键词试试吧。','No matching settings. Try a different keyword.'],
+    preferencesTitle:['偏好选项','Preferences'],
+    preferencesHint:['修改会立即保存在本机。','Changes are saved locally as soon as you make them.'],
+    autoSavedHint:['偏好修改会自动保存在本机。','Preference changes are saved locally as you go.'],
+    resetPreferences:['恢复本分类默认值','Reset category defaults'],
+    preferencesReset:['已恢复本分类的默认偏好。','Category preferences restored to defaults.'],
+    preferencesUnavailable:['偏好设置当前不可用。','Preferences are currently unavailable.'],
+    noPreferences:['这个分类暂时没有额外偏好项。','No extra preferences in this category yet.'],
+    secretHint:['请勿填写访问令牌、密码或其他密钥；凭据请交由 Git Credential Manager 保管。','Do not enter access tokens, passwords or other secrets here. Keep credentials in Git Credential Manager.'],
+    enabled:['已开启','On'],
+    disabled:['已关闭','Off'],
+    refreshAccounts:['刷新账号列表','Refresh accounts'],
+    accountsRefreshed:['账号信息已刷新。','Accounts refreshed.'],
+    credentialManagerOpened:['已打开 Windows 凭据管理器。','Windows Credential Manager opened.'],
+    resetConfirm:['恢复本分类默认值会清空其中的提示词、模板或排除规则等自定义内容，且无法撤销。','Resetting this category clears custom prompts, templates or exclusion rules and cannot be undone.'],
+    resetConfirmAction:['确认恢复默认值','Confirm reset'],
+    tabUp:['上移','Move up'],tabDown:['下移','Move down'],
+    resetConfirmLabel:['确认恢复本分类默认值','Confirm category reset'],
   }
-  const settingsCss=`.acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}`
+  const settingsCss=`
+    .acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+    .acgit.gsc{background:radial-gradient(1100px 380px at 100% -8%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 72%),var(--dsw-alias-bg-base)}
+    .acgit .gscHero{position:sticky;top:0;z-index:6;margin:0;background:color-mix(in srgb,var(--dsw-alias-bg-base) 88%,transparent);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid var(--line)}
+    .acgit .gscHeroInner{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,340px);align-items:end;gap:14px 24px;max-width:1180px;margin:0 auto;padding:20px clamp(20px,4vw,44px) 16px}
+    .acgit .gscEyebrow{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:5px}
+    .acgit .gscHero h1{font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.3;margin:0}
+    .acgit .gscHero .sub{margin:6px 0 0;font-size:12.5px;color:var(--dsw-alias-label-secondary);line-height:1.55}
+    .acgit .gscSearch{position:relative;display:flex;align-items:center;min-width:0}
+    .acgit .gscSearchIcon{position:absolute;left:12px;width:15px;height:15px;color:var(--dsw-alias-label-tertiary);pointer-events:none}
+    .acgit .gscSearchInput{width:100%;height:38px;padding:0 36px 0 34px;border-radius:11px;border:1px solid var(--line);background:var(--dsw-alias-bg-layer-1);font-size:13px;color:var(--dsw-alias-label-primary);transition:border-color .15s,box-shadow .15s}
+    .acgit .gscSearchInput::-webkit-search-cancel-button{display:none}
+    .acgit .gscSearchClear{position:absolute;right:7px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-secondary);font-size:15px;line-height:1}
+    .acgit .gscSearchClear:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+    .acgit .gscNotices{max-width:1180px;margin:0 auto;padding:10px clamp(20px,4vw,44px) 0}
+    .acgit .gscNotices .notice{margin:0 0 6px}
+    .acgit .gscBody{display:grid;grid-template-columns:minmax(176px,212px) minmax(0,1fr);gap:22px 28px;align-items:start;max-width:1180px;margin:0 auto;padding:20px clamp(20px,4vw,44px) 56px}
+    .acgit .gscSide{position:sticky;top:122px;min-width:0}
+    .acgit .gscNav{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:3px;margin:0;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}
+    .acgit .gscNav button.gscNavItem{display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:13px;font-weight:500;line-height:1.35;text-align:left;overflow-wrap:normal;transition:background .15s,color .15s,border-color .15s}
+    .acgit .gscNav button.gscNavItem:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+    .acgit .gscNav button.gscNavItem[aria-current]{background:color-mix(in srgb,var(--accent) 13%,transparent);border-color:color-mix(in srgb,var(--accent) 30%,transparent);color:var(--accent);font-weight:600}
+    .acgit .gscNavIcon{flex:none;width:15px;height:15px;opacity:.9}
+    .acgit .gscNavText{flex:1;min-width:0;overflow-wrap:anywhere}
+    .acgit .gscSideHint{margin:10px 6px 0;font-size:11.5px;color:var(--dsw-alias-label-tertiary);line-height:1.6}
+    .acgit .gscMain{min-width:0;display:flex;flex-direction:column;gap:22px}
+    .acgit .gscSearchMeta{padding:0 2px;margin:0 0 -8px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+    .acgit .gscCategory{min-width:0;display:flex;flex-direction:column;gap:11px}
+    .acgit .gscCatHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 2px}
+    .acgit .gscCatTitle{min-width:0}
+    .acgit .gscCatTitle h2{font-size:15.5px;font-weight:600;line-height:1.4;margin:0;letter-spacing:.01em}
+    .acgit .gscCatTitle p{margin:3px 0 0;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.55}
+    .acgit .gscReset{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;font-size:12px;font-weight:500;border-radius:9px;border:1px solid var(--line);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary)}
+    .acgit .gscReset::before{content:'↺';font-size:12px;line-height:1;opacity:.8}
+    .acgit .gscReset:hover{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--line));background:color-mix(in srgb,var(--accent) 8%,transparent)}
+    .acgit .gscConfirm{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;padding:10px 12px;border:1px solid color-mix(in srgb,var(--bad) 38%,var(--line));border-radius:11px;background:color-mix(in srgb,var(--bad) 8%,var(--dsw-alias-bg-layer-1))}
+    .acgit .gscConfirmText{margin:0;font-size:12.5px;line-height:1.55;color:var(--dsw-alias-label-primary);flex:1 1 240px;min-width:0}
+    .acgit .gscConfirmActions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+    .acgit .gscConfirmActions button{padding:5px 10px;font-size:12px;font-weight:500}
+    .acgit .gscConfirmActions button.gscConfirmOk{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line));font-weight:600}
+    .acgit .gscCatBody{display:flex;flex-direction:column;gap:11px;min-width:0}
+    .acgit .gscCatBody>section{margin:0;padding:15px 16px;border:1px solid var(--line);border-radius:13px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent)}
+    .acgit .gscCatBody>section.gscPrefSection{padding:2px 16px 4px}
+    .acgit .gscCatBody>section.gscPrefSection>:not(:first-child){margin-top:0}
+    .acgit .gscPrefSectionHead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:12px 0 3px}
+    .acgit .gscPrefSectionHead .sub{font-size:11.5px}
+    .acgit .gscPref{display:flex;flex-direction:column;gap:7px;padding:13px 0;border-top:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
+    .acgit .gscPrefHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .acgit .gscTab{display:flex;gap:6px;align-items:center;margin-top:6px}
+    .acgit .gscTab label{display:flex;flex:1;gap:8px;align-items:center}
+    .acgit .gscTab input{width:auto;accent-color:var(--accent)}
+    .acgit .gscTab button{padding:2px 9px}
+    .acgit .gscPrefText{min-width:0;display:flex;flex-direction:column;gap:4px}
+    .acgit .gscPrefLabel{display:block;margin:0;font-size:13.5px;font-weight:600;line-height:1.45;color:var(--dsw-alias-label-primary);cursor:pointer}
+    .acgit .gscPrefHelp{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+    .acgit .gscSelect{width:100%;max-width:100%;min-height:36px;padding:8px 10px;font:inherit;font-size:13px;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:9px;cursor:pointer}
+    .acgit .gscTextarea{display:block;width:100%;min-height:76px;padding:9px 11px;font:inherit;font-size:13px;line-height:1.6;border-radius:10px;border:1px solid var(--line);background:var(--soft);resize:vertical}
+    .acgit .gscSecretHint{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}
+    .acgit .gscSecretHint::before{content:'ⓘ';flex:none;font-size:11px;line-height:1.6;opacity:.85}
+    .acgit .gscSwitch{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary);user-select:none}
+    .acgit .gscSwitch input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;pointer-events:none}
+    .acgit .gscSwitchTrack{position:relative;display:inline-block;flex:none;width:36px;height:20px;border-radius:999px;background:var(--soft);border:1px solid var(--line);transition:background .18s,border-color .18s}
+    .acgit .gscSwitchThumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-label-tertiary);transition:transform .18s,background .18s}
+    .acgit .gscSwitch input:checked+.gscSwitchTrack{background:color-mix(in srgb,var(--accent) 26%,var(--soft));border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+    .acgit .gscSwitch input:checked+.gscSwitchTrack .gscSwitchThumb{transform:translateX(16px);background:var(--accent)}
+    .acgit .gscSwitch input:focus-visible+.gscSwitchTrack{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+    .acgit .gscEmpty,.acgit .gscNoResults{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:26px 18px;border:1px dashed var(--line);border-radius:13px;color:var(--dsw-alias-label-secondary);font-size:12.5px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 60%,transparent)}
+    .acgit .gscMain input:focus-visible,.acgit .gscMain select:focus-visible,.acgit .gscMain textarea:focus-visible,.acgit .gscSearchInput:focus-visible{outline:none;border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)}
+    .acgit .gscMain .accountCard{background:var(--dsw-alias-bg-layer-2)}
+    @container gitpage (max-width:820px){
+      .acgit .gscHeroInner{grid-template-columns:minmax(0,1fr);gap:12px;padding-top:17px;padding-bottom:14px}
+      .acgit .gscBody{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:16px}
+      .acgit .gscSide{position:static}
+      .acgit .gscNav{flex-direction:row;overflow-x:auto;padding:6px;gap:4px;border-radius:13px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+      .acgit .gscNav button.gscNavItem{width:auto;flex:0 0 auto;white-space:nowrap;padding:7px 11px;overflow-wrap:normal}
+      .acgit .gscSideHint{display:none}
+    }
+    @container gitpage (max-width:560px){
+      .acgit .gscHeroInner{padding-left:16px;padding-right:16px}
+      .acgit .gscNotices{padding-left:16px;padding-right:16px}
+      .acgit .gscBody{padding-left:16px;padding-right:16px;padding-bottom:36px}
+      .acgit .gscHero h1{font-size:19px}
+      .acgit .gscMain{gap:18px}
+      .acgit .gscCatBody>section{padding:13px}
+      .acgit .gscCatBody>section.gscPrefSection{padding:2px 13px 4px}
+    }
+    @media (prefers-reduced-motion: reduce){.acgit.gsc *{transition:none!important}}
+  `
+  const prefSource=preferences&&typeof preferences==='object'?preferences:{items:[],defaults:{}}
+  const prefItems=(()=>{
+    if(!Array.isArray(prefSource.items))return []
+    const seen=new Set()
+    return prefSource.items.filter(item=>{
+      if(!item||typeof item!=='object'||typeof item.key!=='string'||!item.key||typeof item.group!=='string'||!item.group||seen.has(item.key))return false
+      seen.add(item.key)
+      return true
+    })
+  })()
+  const prefDefaults=prefSource.defaults&&typeof prefSource.defaults==='object'&&!Array.isArray(prefSource.defaults)?prefSource.defaults:{}
+  const usePreferenceValues=typeof prefSource.useValues==='function'?()=>prefSource.useValues():()=>prefDefaults
+  const categoryDefs=[
+    {id:'basic',labelKey:'categoryBasic',descKey:'categoryBasicDesc'},
+    {id:'accounts',labelKey:'categoryAccounts',descKey:'categoryAccountsDesc'},
+    {id:'environment',labelKey:'categoryEnvironment',descKey:'categoryEnvironmentDesc'},
+    {id:'display',labelKey:'categoryDisplay',descKey:'categoryDisplayDesc'},
+    {id:'refresh',labelKey:'categoryRefresh',descKey:'categoryRefreshDesc'},
+    {id:'git',labelKey:'categoryGit',descKey:'categoryGitDesc'},
+    {id:'ai',labelKey:'categoryAi',descKey:'categoryAiDesc'},
+  ]
+  const knownGroups=categoryDefs.map(category=>category.id)
+  const extraGroups=[...new Set(prefItems.map(item=>item.group).filter(group=>!knownGroups.includes(group)))]
+  const allCategories=[...categoryDefs,...extraGroups.map(id=>({id,labelKey:'',descKey:''}))]
 
   function GeneralSettings({ctx,baseCss=''}){
     const t=ctx.locale.bind('branchlightGit')
+    let activeLocale='zh'
+    try{activeLocale=ctx.locale.getLocale()?.active||'zh'}catch{}
+    const langIndex=String(activeLocale).toLowerCase().startsWith('en')?1:0
     const signature=readJSON(globalSignatureKey,{name:'',email:''})
-    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null})
+    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null,category:'all',search:'',confirmReset:''})
+    const storedPreferences=usePreferenceValues()
+    const stored=storedPreferences&&typeof storedPreferences==='object'&&!Array.isArray(storedPreferences)?storedPreferences:{}
+    const preferenceValues={...prefDefaults,...stored}
     const task=async fn=>{
       if(state.busy)return
       set({busy:true,error:'',notice:''})
@@ -159,8 +416,15 @@ window.__ModuleLoader__.load({
       if(activeProfile!==state.activeProfile)writeJSON(globalDefaultKey,'')
       set({profiles,activeProfile})
     }
-    const login=()=>task(async()=>{await call({action:'githubLogin'});await reload()})
-    const logout=account=>task(async()=>{await call({action:'githubLogout',value:account});await reload()})
+    const reloadAccounts=async()=>{
+      const github=await call({action:'githubAccounts'})
+      const {profiles}=readLocalAccounts()
+      set({profiles,accounts:github.accounts||[],available:github.available,activeProfile:readJSON(globalDefaultKey,'')})
+    }
+    const login=()=>task(async()=>{await call({action:'githubLogin'});await reloadAccounts()})
+    const logout=account=>task(async()=>{await call({action:'githubLogout',value:account});await reloadAccounts()})
+    const refreshAccounts=()=>task(async()=>{await reloadAccounts();set({notice:t('accountsRefreshed')})})
+    const openCredentialManager=()=>task(async()=>{await call({action:'credentialManager'});set({notice:t('credentialManagerOpened')})})
     const btn=(text,onClick,disabled=false,cls='')=>h('button',{type:'button',disabled:state.busy||disabled,onClick,className:cls},text)
     const field=(key,label)=>h('input',{value:state[key],placeholder:t(label),'aria-label':t(label),disabled:state.busy,onChange:event=>set({[key]:event.target.value,error:'',notice:''})})
     const defaults=state.profiles.map(profile=>h('div',{key:profile.id,className:'accountCard'},
@@ -172,43 +436,239 @@ window.__ModuleLoader__.load({
       h('div',{className:'sub'},profile.email),
       h('div',{className:'row'},btn(profile.id===state.activeProfile?t('defaultSet'):t('setDefault'),()=>chooseDefault(profile),false,profile.id===state.activeProfile?'active':''),btn(t('removeProfile'),()=>removeProfile(profile),false,'bad')),
     ))
-    return h('div',{className:'acgit',role:'region','aria-label':t('generalSettings')},h('style',null,baseCss+settingsCss),h('div',{className:'content'},
-      h('header',null,h('h1',null,t('generalSettings')),h('p',{className:'sub'},t('generalSubtitle'))),
-      state.error&&h('div',{className:'notice bad',role:'alert'},state.error),state.notice&&h('div',{className:'notice ok',role:'status'},state.notice),
-       h('section',null,
-         h('strong',null,t('defaultAccount')),
-        h('p',{className:'sub'},t('defaultHelp')),
-        !state.activeProfile&&h('p',{className:'sub'},t('noDefault')),
-         ...defaults,
-       ),
-       h('section',null,h('strong',null,t('defaultBranchName')),h('p',{className:'sub'},t('defaultBranchNameHelp')),
-         h('input',{value:state.defaultBranch,placeholder:t('defaultBranchNamePlaceholder'),'aria-label':t('defaultBranchName'),disabled:state.busy,onChange:e=>set({defaultBranch:e.target.value,error:'',notice:''})}),
-         btn(t('saveDefaultBranch'),saveDefaultBranch,!state.defaultBranch.trim(),'active')),
-       h('section',null,h('strong',null,t('globalSignature')),
-        field('signatureName','signatureName'),field('signatureEmail','signatureEmail'),
-        btn(t('saveSignature'),saveSignature,false,'active')),
-       h('section',null,h('strong',null,t('accountLoginMethods')),h('p',{className:'sub'},t('profileHelp')),
-        ...state.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
-          h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
-          btn(t('githubLogout'),()=>logout(account),false,'bad'))),
-        !state.available&&h('p',{className:'sub'},t('gcm')),
-        h('div',{className:'row'},btn(t('addGithub'),login,!state.available,'active'),btn(t('addPlatform'),()=>set({adding:!state.adding,error:'',notice:''}),false,state.adding?'active':''))),
-        state.adding&&h('section',null,h('strong',null,t('addProfile')),
-        h('div',{className:'row'},h('select',{value:state.provider,disabled:state.busy,'aria-label':t('profileProvider'),onChange:event=>{
-          const provider=event.target.value,previous=providerHosts[state.provider]||'',next=providerHosts[provider]||''
-          set({provider,host:!state.host||state.host===previous?next:state.host,error:'',notice:''})
-        }},...providers.map(provider=>h('option',{key:provider,value:provider},t(provider))))),
-        field('username','profileUsername'),field('email','profileEmail'),field('host','profileHost'),
-        h('input',{type:'password',value:state.token,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:state.busy,autoComplete:'new-password',onChange:event=>set({token:event.target.value,error:'',notice:''})}),
-        h('p',{className:'sub'},t('tokenHint')),
-         h('div',{className:'row'},btn(t('addProfile'),saveProfile,!state.username.trim()||!state.email.trim()||!state.host.trim(),'active'),btn(t('cancel'),()=>set({adding:false,username:'',email:'',token:'',error:'',notice:''})))),
-       h('section',null,h('div',{className:'row'},h('strong',{className:'grow'},t('environmentDiagnostics')),btn(t('runDiagnostics'),diagnose,false,'active')),
-         h('p',{className:'sub'},t('environmentDiagnosticsHelp')),
-         state.environment&&h('div',{className:'accountCard'},
-           h('div',{className:'row'},h('strong',null,t('gitVersion')),h('span',{className:state.environment.git.available?'ok':'bad'},state.environment.git.available?t('available'):t('unavailable')),h('code',null,state.environment.git.version||t('unknownVersion'))),
-           h('div',{className:'row'},h('strong',null,t('gcmVersion')),h('span',{className:state.environment.credentialManager.available?'ok':'bad'},state.environment.credentialManager.available?t('available'):t('unavailable')),h('code',null,state.environment.credentialManager.version||t('unknownVersion'))),
-           h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
-     ))
+
+    const pick=pair=>Array.isArray(pair)?(pair[langIndex]||pair[0]||pair[1]||''):(typeof pair==='string'?pair:'')
+    const localizedLabel=key=>Array.isArray(labels[key])?labels[key].join(' '):''
+    const haystackForKeys=keys=>keys.map(key=>key+' '+localizedLabel(key)+' '+String(t(key)||'')).join(' ').toLowerCase()
+    const preferenceHaystack=item=>{
+      const parts=[item.key,item.group]
+      if(Array.isArray(item.label))parts.push(...item.label.filter(value=>typeof value==='string'))
+      else if(typeof item.label==='string')parts.push(item.label)
+      if(Array.isArray(item.help))parts.push(...item.help.filter(value=>typeof value==='string'))
+      else if(typeof item.help==='string')parts.push(item.help)
+      if(Array.isArray(item.options))for(const option of item.options){if(!Array.isArray(option))continue;if(typeof option[1]==='string')parts.push(option[1]);if(typeof option[2]==='string')parts.push(option[2])}
+      return parts.join(' ').toLowerCase()
+    }
+    const categoryHaystack=category=>[category.id,category.labelKey,category.descKey,localizedLabel(category.labelKey),localizedLabel(category.descKey),category.labelKey?t(category.labelKey):'',category.descKey?t(category.descKey):''].join(' ').toLowerCase()
+    const optionLabel=option=>{
+      if(!Array.isArray(option))return String(option)
+      const zh=option[1],en=option[2]
+      return (langIndex===1?en:zh)||zh||en||String(option[0])
+    }
+    const savePreference=(key,value)=>{
+      if(typeof prefSource.save!=='function'){set({error:t('preferencesUnavailable'),notice:''});return}
+      try{
+        const result=prefSource.save({[key]:value})
+        if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:''}))
+        if(state.error||state.notice||state.confirmReset)set({error:'',notice:'',confirmReset:''})
+      }catch(error){set({error:error?.message||String(error),notice:''})}
+    }
+    const resetCategoryPreferences=group=>{
+      if(typeof prefSource.reset!=='function'){set({error:t('preferencesUnavailable'),notice:'',confirmReset:''});return}
+      try{
+        const result=prefSource.reset(group)
+        if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:'',confirmReset:''}))
+        set({error:'',notice:t('preferencesReset'),confirmReset:''})
+      }catch(error){set({error:error?.message||String(error),notice:'',confirmReset:''})}
+    }
+    const resetNeedsConfirm=group=>prefItems.some(item=>item.group===group&&item.maxLength)
+    const requestReset=group=>{
+      if(resetNeedsConfirm(group))set({confirmReset:state.confirmReset===group?'':group,error:'',notice:''})
+      else resetCategoryPreferences(group)
+    }
+    const renderPreferenceRow=item=>{
+      const labelText=pick(item.label)||item.key
+      const helpText=pick(item.help)
+      const storedValue=preferenceValues[item.key]
+      const value=storedValue!==undefined?storedValue:item.defaultValue
+      if(item.key==='tabLayout')return h('div',{key:item.key,className:'gscPref',role:'group','aria-label':labelText,'data-preference':item.key},
+        h('strong',{className:'gscPrefLabel'},labelText),h('p',{className:'gscPrefHelp'},helpText),
+        value.map((entry,i)=>{
+          const id=entry.replace(/^-/,'')
+          const name=prefSource.tabs.find(tab=>tab[0]===id)[langIndex+1]
+          const move=delta=>{
+            const next=[...value];next.splice(i,1);next.splice(i+delta,0,entry)
+            savePreference(item.key,next)
+          }
+          return h('div',{key:id,className:'gscTab'},
+            h('label',null,h('input',{type:'checkbox','data-tab-visible':id,checked:id===entry,disabled:id==='status',onChange:e=>savePreference(item.key,value.map(v=>v===entry?(e.target.checked?id:'-'+id):v))}),name),
+            ...[-1,1].map(delta=>h('button',{key:delta,type:'button','aria-label':t(delta<0?'tabUp':'tabDown')+' · '+name,disabled:!value[i+delta],onClick:()=>move(delta)},delta<0?'↑':'↓')))
+        }))
+      const domId='branchlight-pref-'+String(item.key).replace(/[^A-Za-z0-9_-]/g,'-')
+      const hasOptions=Array.isArray(item.options)&&item.options.length>0
+      const isSwitch=!hasOptions&&(typeof value==='boolean'||typeof item.defaultValue==='boolean')
+      let control=null
+      let hint=null
+      if(hasOptions){
+        const current=value===undefined||value===null?'':String(value)
+        control=h('select',{id:domId,className:'gscSelect','data-preference':item.key,'aria-label':labelText,value:current,onChange:event=>{
+          const rawValue=event.target.value
+          const match=item.options.find(option=>Array.isArray(option)&&String(option[0])===rawValue)
+          savePreference(item.key,match?match[0]:rawValue)
+        }},...item.options.map((option,index)=>h('option',{key:item.key+':option:'+index,value:String(Array.isArray(option)?option[0]:option)},optionLabel(option))))
+      }else if(isSwitch){
+        const checked=value===true
+        control=h('label',{className:'gscSwitch'},
+          h('input',{type:'checkbox',role:'switch',id:domId,'data-preference':item.key,'aria-label':labelText,checked,onChange:event=>savePreference(item.key,event.target.checked)}),
+          h('span',{className:'gscSwitchTrack','aria-hidden':'true'},h('span',{className:'gscSwitchThumb'})),
+          h('span',{className:'gscSwitchText'},checked?t('enabled'):t('disabled'))
+        )
+      }else{
+        const text=value===undefined||value===null?'':String(value)
+        const attrs={id:domId,className:'gscTextarea','data-preference':item.key,'aria-label':labelText,value:text,rows:3,spellCheck:false,onChange:event=>savePreference(item.key,event.target.value)}
+        if(Number.isFinite(item.maxLength)&&item.maxLength>0)attrs.maxLength=item.maxLength
+        control=h('textarea',attrs)
+        hint=h('p',{className:'gscSecretHint'},t('secretHint'))
+      }
+      if(isSwitch){
+        return h('div',{key:'pref:'+item.key,className:'gscPref gscPrefSwitch','data-preference-row':item.key},
+          h('div',{className:'gscPrefHead'},
+            h('div',{className:'gscPrefText'},
+              h('label',{htmlFor:domId,className:'gscPrefLabel'},labelText),
+              helpText&&h('p',{className:'gscPrefHelp'},helpText)),
+            control),
+          hint)
+      }
+      return h('div',{key:'pref:'+item.key,className:'gscPref','data-preference-row':item.key},
+        h('div',{className:'gscPrefHead'},h('label',{htmlFor:domId,className:'gscPrefLabel'},labelText)),
+        helpText&&h('p',{className:'gscPrefHelp'},helpText),
+        control,hint)
+    }
+
+    const renderDefaultAccount=()=>h('section',{key:'section:defaultAccount','data-section':'defaultAccount'},
+      h('strong',null,t('defaultAccount')),
+      h('p',{className:'sub'},t('defaultHelp')),
+      !state.activeProfile&&h('p',{className:'sub'},t('noDefault')),
+      ...defaults)
+    const renderDefaultBranch=()=>h('section',{key:'section:defaultBranch','data-section':'defaultBranch'},
+      h('strong',null,t('defaultBranchName')),
+      h('p',{className:'sub'},t('defaultBranchNameHelp')),
+      h('input',{value:state.defaultBranch,placeholder:t('defaultBranchNamePlaceholder'),'aria-label':t('defaultBranchName'),disabled:state.busy,onChange:e=>set({defaultBranch:e.target.value,error:'',notice:''})}),
+      btn(t('saveDefaultBranch'),saveDefaultBranch,!state.defaultBranch.trim(),'active'))
+    const renderSignature=()=>h('section',{key:'section:signature','data-section':'signature'},
+      h('strong',null,t('globalSignature')),
+      field('signatureName','signatureName'),field('signatureEmail','signatureEmail'),
+      btn(t('saveSignature'),saveSignature,false,'active'))
+    const renderLoginMethods=()=>h('section',{key:'section:login','data-section':'login'},
+      h('div',{className:'row'},
+        h('strong',{className:'grow'},t('accountLoginMethods')),
+        h('button',{type:'button',className:'gscGhost',disabled:state.busy,'data-account-action':'refresh',onClick:refreshAccounts},t('refreshAccounts')),
+        h('button',{type:'button',className:'gscGhost',disabled:state.busy,'data-account-action':'credentialManager',onClick:openCredentialManager},t('credentialManager'))),
+      h('p',{className:'sub'},t('profileHelp')),
+      ...state.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
+        h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
+        btn(t('githubLogout'),()=>logout(account),false,'bad'))),
+      !state.available&&h('p',{className:'sub'},t('gcm')),
+      h('div',{className:'row'},btn(t('addGithub'),login,!state.available,'active'),btn(t('addPlatform'),()=>set({adding:!state.adding,error:'',notice:''}),false,state.adding?'active':'')))
+    const renderAddProfile=()=>h('section',{key:'section:addProfile','data-section':'addProfile'},
+      h('strong',null,t('addProfile')),
+      h('div',{className:'row'},h('select',{value:state.provider,disabled:state.busy,'aria-label':t('profileProvider'),onChange:event=>{
+        const provider=event.target.value,previous=providerHosts[state.provider]||'',next=providerHosts[provider]||''
+        set({provider,host:!state.host||state.host===previous?next:state.host,error:'',notice:''})
+      }},...providers.map(provider=>h('option',{key:provider,value:provider},t(provider))))),
+      field('username','profileUsername'),field('email','profileEmail'),field('host','profileHost'),
+      h('input',{type:'password',value:state.token,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:state.busy,autoComplete:'new-password',onChange:event=>set({token:event.target.value,error:'',notice:''})}),
+      h('p',{className:'sub'},t('tokenHint')),
+      h('div',{className:'row'},btn(t('addProfile'),saveProfile,!state.username.trim()||!state.email.trim()||!state.host.trim(),'active'),btn(t('cancel'),()=>set({adding:false,username:'',email:'',token:'',error:'',notice:''}))))
+    const renderEnvironment=()=>h('section',{key:'section:diagnostics','data-section':'diagnostics'},
+      h('div',{className:'row'},h('strong',{className:'grow'},t('environmentDiagnostics')),btn(t('runDiagnostics'),diagnose,false,'active')),
+      h('p',{className:'sub'},t('environmentDiagnosticsHelp')),
+      state.environment&&h('div',{className:'accountCard'},
+        h('div',{className:'row'},h('strong',null,t('gitVersion')),h('span',{className:state.environment.git.available?'ok':'bad'},state.environment.git.available?t('available'):t('unavailable')),h('code',null,state.environment.git.version||t('unknownVersion'))),
+        h('div',{className:'row'},h('strong',null,t('gcmVersion')),h('span',{className:state.environment.credentialManager.available?'ok':'bad'},state.environment.credentialManager.available?t('available'):t('unavailable')),h('code',null,state.environment.credentialManager.version||t('unknownVersion'))),
+        h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
+    const sectionDefs={
+      basic:[
+        {id:'defaultBranch',labels:['defaultBranchName','defaultBranchNameHelp','defaultBranchNamePlaceholder','saveDefaultBranch','defaultBranchSaved'],render:renderDefaultBranch},
+        {id:'signature',labels:['globalSignature','signatureName','signatureEmail','saveSignature','signatureSaved','signatureRequired'],render:renderSignature},
+      ],
+      accounts:[
+        {id:'defaultAccount',labels:['defaultAccount','defaultHelp','setDefault','defaultSet','noDefault','removeProfile','profileAdded','accountCard'],render:renderDefaultAccount},
+        {id:'login',labels:['accountLoginMethods','profileHelp','systemGithub','githubConnected','githubLogout','githubLogin','addGithub','addPlatform','gcm','refreshAccounts','accountsRefreshed','credentialManager','credentialManagerOpened','authHint','github'],render:renderLoginMethods},
+        {id:'addProfile',labels:['addProfile','profileProvider','profileUsername','profileEmail','profileHost','profileToken','tokenHint','profileInvalid','cancel',...providers],when:()=>state.adding,render:renderAddProfile},
+      ],
+      environment:[
+        {id:'diagnostics',labels:['environmentDiagnostics','environmentDiagnosticsHelp','runDiagnostics','gitVersion','gcmVersion','available','unavailable','unknownVersion','platform'],render:renderEnvironment},
+      ],
+    }
+
+    const query=state.search.trim().toLowerCase()
+    const activeCategory=state.category==='all'||allCategories.some(category=>category.id===state.category)?state.category:'all'
+    let totalMatches=0
+    const categoryNodes=[]
+    for(const category of allCategories){
+      const sections=sectionDefs[category.id]||[]
+      const categoryPrefs=prefItems.filter(item=>item.group===category.id)
+      let shownSections=[]
+      let shownPrefs=[]
+      if(query){
+        const categoryMatches=categoryHaystack(category).includes(query)
+        if(categoryMatches){
+          shownSections=sections.filter(section=>!section.when||section.when())
+          shownPrefs=categoryPrefs
+        }else{
+          shownSections=sections.filter(section=>haystackForKeys(section.labels).includes(query))
+          shownPrefs=categoryPrefs.filter(item=>preferenceHaystack(item).includes(query))
+          if(shownSections.length===0&&shownPrefs.length===0)continue
+        }
+        totalMatches+=shownSections.length+shownPrefs.length
+        if(shownSections.length===0&&shownPrefs.length===0)totalMatches+=1
+      }else{
+        if(activeCategory!=='all'&&activeCategory!==category.id)continue
+        shownSections=sections.filter(section=>!section.when||section.when())
+        shownPrefs=categoryPrefs
+      }
+      const hasContent=shownSections.length>0||shownPrefs.length>0
+      categoryNodes.push(h('div',{key:'category:'+category.id,className:'gscCategory','data-category':category.id},
+        h('div',{className:'gscCatHead'},
+          h('div',{className:'gscCatTitle'},
+            h('h2',null,category.labelKey?t(category.labelKey):category.id),
+            category.descKey&&h('p',null,t(category.descKey))),
+          !query&&categoryPrefs.length>0&&h('button',{type:'button',className:'gscReset','data-settings-reset':category.id,onClick:()=>requestReset(category.id)},t('resetPreferences'))),
+        !query&&state.confirmReset===category.id&&h('div',{className:'gscConfirm',role:'group','aria-label':t('resetConfirmLabel'),'data-settings-confirm':category.id},
+          h('p',{className:'gscConfirmText'},t('resetConfirm')),
+          h('div',{className:'gscConfirmActions'},
+            h('button',{type:'button',className:'gscConfirmOk','data-settings-reset-confirm':category.id,onClick:()=>resetCategoryPreferences(category.id)},t('resetConfirmAction')),
+            h('button',{type:'button','data-settings-reset-cancel':category.id,onClick:()=>set({confirmReset:''})},t('cancel')))),
+        h('div',{className:'gscCatBody'},
+          ...shownSections.map(section=>section.render()),
+          shownPrefs.length>0&&h('section',{key:'prefs:'+category.id,className:'gscPrefSection','data-preference-group':category.id},
+            h('div',{className:'gscPrefSectionHead'},h('strong',null,t('preferencesTitle')),h('span',{className:'sub'},t('preferencesHint'))),
+            ...shownPrefs.map(renderPreferenceRow)),
+          !hasContent&&h('div',{className:'gscEmpty'},t('noPreferences')))))
+    }
+    const selectCategory=id=>set({category:id,search:'',error:'',notice:'',confirmReset:''})
+    const navIcon=id=>h('svg',{className:'gscNavIcon',viewBox:'0 0 24 24',width:15,height:15,fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':'true',focusable:'false'},
+      ...(NAV_ICONS[id]||NAV_ICONS.all).map((d,index)=>h('path',{key:id+':path:'+index,d})))
+    const navButton=(id,text)=>h('button',{key:'nav:'+id,type:'button',className:'gscNavItem','data-settings-category':id,'aria-current':activeCategory===id?'page':undefined,onClick:()=>selectCategory(id)},
+      navIcon(id),h('span',{className:'gscNavText'},text))
+    const searchIcon=h('svg',{className:'gscSearchIcon',viewBox:'0 0 24 24',width:15,height:15,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round','aria-hidden':'true',focusable:'false'},
+      h('path',{d:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z'}),h('path',{d:'M16.5 16.5L21 21'}))
+    return h('div',{className:'acgit gsc',role:'region','aria-label':t('generalSettings')},
+      h('style',null,baseCss+settingsCss),
+      h('header',{className:'gscHero'},
+        h('div',{className:'gscHeroInner'},
+          h('div',{className:'gscHeroText'},
+            h('span',{className:'gscEyebrow'},t('settingsEyebrow')),
+            h('h1',null,t('generalSettings')),
+            h('p',{className:'sub'},t('generalSubtitle'))),
+          h('div',{className:'gscSearch'},
+            searchIcon,
+            h('input',{className:'gscSearchInput',type:'search','data-settings-search':'true',value:state.search,placeholder:t('settingsSearch'),'aria-label':t('settingsSearchLabel'),autoComplete:'off',spellCheck:false,onChange:event=>set({search:event.target.value,category:'all',error:'',notice:'',confirmReset:''})}),
+            state.search&&h('button',{type:'button',className:'gscSearchClear','aria-label':t('clearSearch'),title:t('clearSearch'),onClick:()=>set({search:'',confirmReset:''})},'×')))),
+      (state.error||state.notice)&&h('div',{className:'gscNotices'},
+        state.error&&h('div',{className:'notice bad',role:'alert'},state.error),
+        state.notice&&h('div',{className:'notice ok',role:'status'},state.notice)),
+      h('div',{className:'gscBody'},
+        h('aside',{className:'gscSide'},
+          h('nav',{className:'gscNav','aria-label':t('settingsCategories')},
+            navButton('all',t('categoryAll')),
+            ...allCategories.map(category=>navButton(category.id,category.labelKey?t(category.labelKey):category.id))),
+          prefItems.length>0&&h('p',{className:'gscSideHint'},t('autoSavedHint'))),
+        h('main',{className:'gscMain'},
+          query&&totalMatches>0&&h('div',{className:'gscSearchMeta',role:'status'},t('searchResults',{count:totalMatches})),
+          ...categoryNodes,
+          categoryNodes.length===0&&h('div',{className:'gscNoResults'},t('noSearchResults')))))
   }
 
   function register(ctx,id,GitIcon,baseCss){
@@ -217,13 +677,19 @@ window.__ModuleLoader__.load({
     ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:11,label:()=>t('sidebarTitle'),locale:'branchlightGit'},GitIcon))
   }
   return {labels,GeneralSettings,register}
-})(R, accounts)
-    return (function createWorkbench(R,accounts,settings){
+})(R, accounts, preferences)
+    return (function createWorkbench(R,accounts,settings,preferences){
     const h=R.createElement
     const {GeneralSettings}=settings
     const {defaultProfile,activeKey,remoteAccountsKey,writeJSON,readLocalAccounts}=accounts
     const labels = {
       ...settings.labels,
+      useTemplate:['插入模板','Insert template'],onlyStagedHint:['已选择仅暂存区。请先暂存文件。','Staged only: stage files first.'],
+      aiChanged:['AI 偏好已经更改，请返回并重新确认。','AI preferences changed. Go back and confirm again.'],
+      aiExtra:['以下自定义提示词或模板也将发送给模型：','These instructions or templates will also be sent to the model:'],
+      aiOff:['AI 助手已关闭；可在通用设置的「AI 助手」中开启。','AI assistant is disabled; enable it in Settings → AI assistant.'],
+      templateNeedsEmpty:['请先清空当前内容再插入模板，避免覆盖已填写的文字。','Clear the current text before inserting the template to avoid overwriting it.'],
+      draftReplaces:['继续生成将替换当前已填写的提交说明。','Continuing will replace the commit message you entered.'],
       checkDivergence:['检查分叉','Check divergence'],rebasePush:['整合并推送','Rebase and push'],
       checkingDivergence:['正在检查分叉…','Checking divergence…'],
       checkHint:['推送被拒？先获取所选远程的同名分支，检查双方各自新增的提交。检查不会变基或推送。','Push rejected? Fetch and compare the selected remote’s same-name branch. This check does not rebase or push.'],
@@ -296,7 +762,7 @@ window.__ModuleLoader__.load({
       repositories:['仓库','Repositories'],open:['打开','Open'],relative:['已有仓库相对路径','Existing repository relative path'],clone:['克隆','Clone'],dest:['新目录名，留空使用空工作区','New folder, or blank for empty workspace'],
       identity:['远程仓库管理','Remotes'],identitySave:['保存仓库署名','Save repository identity'],author:['提交者姓名','Author name'],email:['提交邮箱','Email'],
 
-      draft:['AI 生成','Draft with AI'],privacy:['将截取暂存差异并发送给当前会话模型。自动脱敏可能遗漏敏感信息。结果仅替换草稿，不会提交。','An excerpt of staged changes will be sent to your session model. Filtering may miss secrets. Only the draft will be replaced.'],
+      draft:['AI 生成','Draft with AI'],privacy:['将截取下方所列来源的差异并发送给当前会话模型。自动脱敏可能遗漏敏感信息。结果仅替换草稿，不会提交。','An excerpt from the changes listed below will be sent to your session model. Filtering may miss secrets. Only the draft will be replaced.'],
       amend:['修改上次提交','Amend last commit'],rewrite:['将改写历史，若已推送请先与协作者确认。','Rewrites history. Coordinate before changing shared commits.'],
       stashBox:['储藏箱','Stashes'],stashNote:['储藏说明（可选）','Stash note (optional)'],include:['包含未跟踪文件','Include untracked files'],apply:['应用并保留','Apply and keep'],drop:['丢弃储藏','Drop stash'],clear:['清空全部储藏','Clear all stashes'],
       restore:['恢复文件','Restore file'],revert:['回退改动','Discard changes'],revertAll:['回退全部未暂存改动','Discard all unstaged tracked changes'],deleteUntracked:['删除未跟踪文件','Delete untracked file'],ignore:['添加到 .gitignore','Add to .gitignore'],file:['忽略文件','Ignore file'],extension:['忽略同类型','Ignore extension'],directory:['忽略所在目录','Ignore parent folder'],
@@ -420,8 +886,10 @@ window.__ModuleLoader__.load({
       .acgit .fileDrawer{margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--dsw-alias-bg-layer-1);max-height:220px;overflow:auto;flex:none}.acgit .fileDrawer .row{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.acgit .fileDrawer small{color:var(--dsw-alias-label-secondary)}.acgit .autoRefresh{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-label-secondary);font-size:12px}.acgit .autoRefresh input{width:auto}.acgit .pathCommit{display:flex;gap:6px 9px;align-items:baseline;flex-wrap:wrap;width:100%;padding:6px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;background:transparent}.acgit .pathCommit:hover{background:var(--dsw-alias-interactive-bg-hover)}.acgit .pathCommit code{color:var(--accent)}.acgit .fileTools{gap:4px;margin-bottom:6px}.acgit .fileTools input{flex:1 1 130px;min-width:80px}
       .acgit select{font:inherit;color:inherit;padding:6px 10px;background:var(--soft);border:1px solid var(--line);border-radius:9px;max-width:100%}.acgit .remoteItem{padding:10px 0;border-bottom:1px solid var(--line)}.acgit .remoteItem:last-of-type{border-bottom:0}
       .acgit .compareBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0 0 10px}.acgit .compareBar label{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:600;min-width:0}.acgit .compareBar select{min-width:0}.acgit .compareBar .syncStats{margin-left:auto}.acgit .compareBar+.sub{margin:0 2px 8px}.acgit .compareEmpty{margin:0}
-      .acgit .aiSummary{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin-bottom:10px}.acgit .aiSummary p{margin:0}.acgit .aiSnippet{margin:8px 0;border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--dsw-alias-bg-layer-1)}.acgit .aiSnippet h4{margin:0;padding:5px 9px;border-bottom:1px solid var(--line);background:var(--soft);font-size:12px}.acgit .aiSnippet pre{padding:8px 10px;margin:0}.acgit .aiHunk{border:1px solid var(--line);border-radius:7px;overflow:auto;margin:8px 0;background:var(--dsw-alias-bg-layer-1)}.acgit .aiHunkHead{padding:4px 8px;background:var(--soft);font:12px monospace}.acgit .aiLine{display:block;min-width:max-content;padding:0 8px;font:12px/1.65 var(--ds-font-family-code,monospace);white-space:pre}.acgit .aiLine.add{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}.acgit .aiLine.del{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+      .acgit .aiSummary{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin-bottom:10px}.acgit .aiSummary p{margin:0}.acgit .aiSnippet{margin:8px 0;border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--dsw-alias-bg-layer-1)}.acgit .aiSnippet h4{margin:0;padding:5px 9px;border-bottom:1px solid var(--line);background:var(--soft);font-size:12px}.acgit .aiSnippet pre{padding:8px 10px;margin:0}.acgit .aiHunk{border:1px solid var(--line);border-radius:7px;overflow:auto;margin:8px 0;background:var(--dsw-alias-bg-layer-1)}.acgit .aiHunkHead{padding:4px 8px;background:var(--soft);font:12px monospace}.acgit .aiLine{display:block;min-width:max-content;padding:0 8px;font-family:var(--ds-font-family-code,monospace);font-size:var(--diff-size,12px);line-height:1.65;white-space:pre}.acgit .aiLine.add{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}.acgit .aiLine.del{color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
       .acgit .prPage{display:grid;gap:12px}.acgit .prToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}.acgit .prToolbar label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit .prToolbar select{max-width:180px}.acgit .prToolbar .sub{margin-left:auto}.acgit .prCard{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0!important}.acgit .prCard>*{margin-top:0}.acgit .prTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acgit .prTitleRow strong{overflow-wrap:anywhere}.acgit .prBadge{display:inline-flex;align-items:center;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.acgit .prBadge.success{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--ok)}.acgit .prBadge.failure{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad)}.acgit .prBadge.pending{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}.acgit .prForm label{display:grid;gap:5px;margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit .prForm .prInline{display:flex;align-items:center;gap:6px;margin:0}.acgit .prFormRow{display:grid;grid-template-columns:minmax(150px,.55fr) minmax(0,1.45fr);gap:10px}.acgit .prForm input[type=checkbox]{width:auto}.acgit .prForm textarea{min-height:110px;font-size:13px}.acgit .prChecks{display:grid;gap:4px;margin-top:6px}.acgit .prChecks .row.list{padding:3px 0;align-items:center}.acgit .prChecks a{color:var(--accent);overflow-wrap:anywhere}.acgit .prAnalysis{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}.acgit .prAnalysis pre{margin:8px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65}.acgit .prCard a{color:var(--accent);overflow-wrap:anywhere}@container gitpage (max-width:680px){.acgit .prFormRow{grid-template-columns:minmax(0,1fr)}.acgit .prToolbar .sub{margin-left:0}}
+      .acgit .numberedLine,.acgit .diffLine{font-size:var(--diff-size,13px)}
+      .acgit[data-wrap] :is(.numberedLine,.hunk,.lineContent,.lineText,.hunkHead code,.aiLine,.aiSnippet pre){min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
       @container gitpage (max-width:760px){.acgit .content{padding:20px}.acgit button{padding:5px 7px}.acgit .row{gap:5px}.acgit .split{display:flex;flex-direction:column;height:auto}.acgit .files{max-height:34dvh;border:0;border-bottom:1px solid var(--line)}.acgit .viewer{height:42dvh}.acgit nav{gap:10px}.acgit .patch pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}}
       .acgit.breview{font-size:13px}.acgit.breview .content{padding:14px 16px 32px;max-width:none}.acgit.breview header{margin-bottom:12px}.acgit.breview h2{font-size:16px;line-height:1.4;font-weight:600;margin:0;min-width:0}.acgit.breview .reviewLayout{display:grid;gap:12px}.acgit.breview .reviewFiles{max-height:32dvh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}.acgit.breview .reviewFiles h3{margin:8px 0 4px;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit.breview .reviewFiles .list{padding:2px 0}.acgit.breview .reviewFiles button{padding:4px 5px;font-size:12px}.acgit.breview .reviewFiles .selected{background:var(--dsw-alias-interactive-bg-active)}.acgit.breview .reviewDiff{border:1px solid var(--line);border-radius:10px;overflow:auto;background:var(--dsw-alias-bg-layer-1);min-height:160px}.acgit.breview .reviewDiffHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}.acgit.breview .reviewPatch{padding:10px}.acgit.breview .reviewPatch pre{white-space:pre-wrap;overflow-wrap:anywhere}.acgit.breview .reviewStats{display:flex;gap:8px;flex-wrap:wrap;color:var(--dsw-alias-label-secondary);font-size:12px}.acgit.breview .reviewStats span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--soft)}
       .acgit .wtPage{display:grid;gap:12px}.acgit .wtPage>*{margin-top:0}.acgit .wtToolbar{margin:10px 0 6px}.acgit .wtCard{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0!important}.acgit .wtCard.current{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}.acgit .wtCard>*{margin-top:0}.acgit .wtTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acgit .wtTitleRow strong{font-size:15px}.acgit .wtBadge{display:inline-flex;align-items:center;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11px;white-space:nowrap}.acgit .wtMeta{gap:10px;font-size:12px}.acgit .wtReason{font-size:12px}.acgit .wtActions{margin-top:4px}.acgit .wtCreate{display:grid;gap:8px}.acgit .wtCreate>*{margin-top:0}.acgit .wtCreate label{display:grid;gap:6px;margin:0;font-size:13px;font-weight:600}.acgit .wtCreate input{font-weight:400}
@@ -482,11 +950,12 @@ window.__ModuleLoader__.load({
       const seen=new Set(incoming.map(row=>row.hash))
       return {rows:[...incoming,...existing.filter(row=>!seen.has(row.hash))],changed:false}
     }
-    function compareBranches(refs,current,upstream){
+    function compareBranches(refs,current,upstream,base="auto"){
       const items=refs.filter(ref=>ref.startsWith('refs/heads/')||ref.startsWith('refs/remotes/')).filter(ref=>!ref.endsWith('/HEAD'))
         .filter(ref=>ref!==`refs/heads/${current}`&&ref!==`refs/remotes/${current}`)
         .map(ref=>({ref,label:ref.startsWith('refs/heads/')?ref.slice(11):ref.slice(13),local:ref.startsWith('refs/heads/')}))
       const preferred=[`refs/remotes/${upstream}`,`refs/heads/main`,`refs/remotes/origin/main`,`refs/heads/master`,`refs/remotes/origin/master`]
+      if(base!=='auto')preferred.unshift('refs/heads/'+base,'refs/remotes/origin/'+base,...items.filter(i=>!i.local&&i.label.endsWith('/'+base)).map(i=>i.ref))
       return items.sort((a,b)=>{
         const ai=preferred.indexOf(a.ref),bi=preferred.indexOf(b.ref)
         return (ai<0?999:ai)-(bi<0?999:bi)||Number(b.local)-Number(a.local)||a.label.localeCompare(b.label)
@@ -535,6 +1004,7 @@ window.__ModuleLoader__.load({
       return new Set(['staged','modified','conflict','untracked'].flatMap(key=>(data[key]||[]).map(file=>file.path))).size
     }
     function reportChangedCount(data,sessionId){
+      if(!preferences.get().showCount)return
       if(sessionId!==undefined&&activeCountSession!==undefined&&sessionId!==activeCountSession)return
       const count=changedCount(data)
       if(displayedTabCount===count)return
@@ -631,6 +1101,7 @@ window.__ModuleLoader__.load({
     }
     const workspaceListeners=new Set()
     function ReviewPanel({sessionId,ctx,GitIcon,useTabInfo}){
+      const prefs=preferences.useValues()
       const [workspaceRevision,resetWorkspace]=R.useReducer(n=>n+1,0)
       R.useEffect(()=>{
         const changed=id=>{if(id===sessionId)resetWorkspace()}
@@ -666,7 +1137,7 @@ window.__ModuleLoader__.load({
         reportChangedCount(data,sessionId)
       },token)
       async function fetchDiff(sel,repo,workspace){
-        const text=await call({action:'diff',path:sel.path,staged:sel.group==='staged'},repo,workspace)
+        const text=await call({action:'diff',path:sel.path,staged:sel.group==='staged',ignoreWhitespace:prefs.ignoreWhitespace},repo,workspace)
         return {path:sel.path,group:sel.group,...parsePatch(text),text}
       }
       async function selectFile(group,file){
@@ -699,6 +1170,12 @@ window.__ModuleLoader__.load({
         detailRequest.current++
         set({data:null,workspace:'',repos:[],repo:'.',busy:false,error:'',notice:'',selected:null,detail:null,loadingFile:false})
         open(token)
+        return ()=>{stopped=true;if(token===epoch.current)lifetime.current?.abort()}
+      },[sessionId,workspaceRevision])
+      R.useEffect(()=>{
+        if(!prefs.reviewRefresh)return
+        let stopped=false
+        const token=epoch.current
         const poll=async()=>{
           const cur=stateRef.current
           if(stopped||token!==epoch.current||lock.current||polling.current||!cur.workspace||document.visibilityState!=='visible')return
@@ -722,11 +1199,25 @@ window.__ModuleLoader__.load({
           }catch{}
           finally{if(token===epoch.current)polling.current=false}
         }
-        const timer=setInterval(()=>{void poll()},8000)
+        const timer=setInterval(()=>{void poll()},prefs.reviewSeconds*1000)
         const visibility=()=>{if(document.visibilityState==='visible')void poll()}
         document.addEventListener('visibilitychange',visibility)
-        return ()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',visibility);if(token===epoch.current)lifetime.current?.abort()}
-      },[sessionId,workspaceRevision])
+        return ()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',visibility)}
+      },[sessionId,workspaceRevision,prefs.reviewRefresh,prefs.reviewSeconds])
+      const ignoreRef=R.useRef(prefs.ignoreWhitespace)
+      R.useEffect(()=>{
+        if(ignoreRef.current===prefs.ignoreWhitespace)return
+        ignoreRef.current=prefs.ignoreWhitespace
+        const cur=stateRef.current
+        if(!cur.selected)return
+        const requestId=++detailRequest.current
+        set({loadingFile:true})
+        fetchDiff(cur.selected,cur.repo,cur.workspace).then(detail=>{
+          if(detailRequest.current===requestId&&stateRef.current.selected?.key===cur.selected.key)set({detail,loadingFile:false})
+        }).catch(e=>{
+          if(detailRequest.current===requestId&&stateRef.current.selected?.key===cur.selected.key)set({detail:{path:cur.selected.path,group:cur.selected.group,error:e.message||String(e)},loadingFile:false})
+        })
+      },[prefs.ignoreWhitespace])
       const data=s.data
       const groups=['conflict','staged','modified','untracked']
       const files=data&&!data.empty?groups.flatMap(group=>(data[group]||[]).map(file=>({group,file}))):[]
@@ -753,7 +1244,7 @@ window.__ModuleLoader__.load({
               hunk.rows.map((row,j)=>h('span',{key:j,className:'aiLine '+(row.kind==='add'?'add':row.kind==='del'?'del':'')},
                 (row.kind==='add'?'+':row.kind==='del'?'-':' ')+row.content)))):h('pre',null,det.text)))
       }
-      return h('div',{className:'acgit breview',role:'region','data-branchlight-review':'','aria-label':t('reviewTitle')},
+      return h('div',{className:'acgit breview',style:{'--diff-size':prefs.diffFont+'px'},'data-wrap':prefs.wrap?'yes':undefined,role:'region','data-branchlight-review':'','aria-label':t('reviewTitle')},
         h('style',null,css),h('style',null,logCss),h('div',{className:'content'},head(),
           s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           !data&&h('div',{className:'placeholder'},s.busy?t('busy'):btn(t('reload'),open)),
@@ -779,12 +1270,22 @@ window.__ModuleLoader__.load({
       const t = ctx.locale.bind('branchlightGit')
       const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([]),historyList=R.useRef(null),historyDetail=R.useRef(null),commitRequest=R.useRef(0)
       const positions=R.useRef({})
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:false,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:''}
+      const prefs=preferences.useValues()
+      const tabKey='branchlight-git:last-tab:'+sessionId
+      const startupTab=()=>{
+        if(prefs.rememberTab)try{
+          const tab=localStorage.getItem(tabKey)
+          if(prefs.tabLayout.includes(tab)&&!tab.startsWith('-'))return tab
+        }catch{}
+        return prefs.tabLayout.includes(prefs.startTab)?prefs.startTab:'status'
+      }
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:prefs.includeUntracked,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:''}
       const [s,set]=R.useReducer((a,b)=>{
         const next={...a,...b}
         if(b.data && (b.data.root!==a.data?.root||!b.data[next.group]?.length))next.group=''
         return next
       },{...initial,filter:'',group:''})
+      const rowsRef=R.useRef(s.rows);rowsRef.current=s.rows
       const depth=s.ask||s.page||s.menu||(s.commit&&s.detail)||(s.commit&&s.tab!=='history')
       R.useLayoutEffect(()=>{pane.current.scrollTop=depth?0:positions.current[s.tab]||0},[depth,s.tab,s.data])
       R.useEffect(()=>{if(s.detail)hunkRefs.current[s.changeIndex]?.scrollIntoView({block:'nearest',inline:'nearest'})},[s.changeIndex,s.detail])
@@ -801,14 +1302,19 @@ window.__ModuleLoader__.load({
       },[s.tab,s.commit?.hash])
       const data=s.data, busy=s.busy
       const changed=data && !data.empty && ['modified','staged','conflict','untracked'].some(k=>data[k].length)
-      const draftSource=()=>data&&!data.empty?(data.staged.length?{kind:'staged',files:data.staged}:data.modified.length?{kind:'unstaged',files:data.modified}:{kind:'none',files:[]}):{kind:'none',files:[]}
+      const draftSource=()=>data&&!data.empty?(data.staged.length?{kind:'staged',files:data.staged}:prefs.draftSource!=='staged'&&data.modified.length?{kind:'unstaged',files:data.modified}:{kind:'none',files:[]}):{kind:'none',files:[]}
       const availableDraft=()=>draftSource().files.length>0
       const composer=R.useRef(null)
       const lifetime=R.useRef(null)
-      const [showGraph,setShowGraph]=R.useState(true)
-      const [treeMode,setTreeMode]=R.useState(true)
-      const [autoRefresh,setAutoRefresh]=R.useState(false)
-      const [sideBySide,setSideBySide]=R.useState(true)
+      const [showGraph,setShowGraph]=R.useState(prefs.historyView==='graph')
+      const [treeMode,setTreeMode]=R.useState(prefs.fileView==='tree')
+      const [autoRefresh,setAutoRefresh]=R.useState(prefs.workbenchRefresh)
+      const [sideBySide,setSideBySide]=R.useState(prefs.diffView==='split')
+      R.useEffect(()=>setShowGraph(prefs.historyView==='graph'),[prefs.historyView])
+      R.useEffect(()=>setTreeMode(prefs.fileView==='tree'),[prefs.fileView])
+      R.useEffect(()=>setSideBySide(prefs.diffView==='split'),[prefs.diffView])
+      R.useEffect(()=>setAutoRefresh(prefs.workbenchRefresh),[prefs.workbenchRefresh])
+      R.useEffect(()=>{if(prefs.rememberTab&&data&&!data.empty)try{localStorage.setItem(tabKey,s.tab)}catch{}},[tabKey,prefs.rememberTab,s.tab,data?.root])
       const refreshLock=R.useRef(false)
       const layout=R.useMemo(()=>layoutGraph(s.tab==='history'?s.rows:[]),[s.tab,s.rows])
       const autoPaused=!!(s.ask||s.page||s.menu||s.commit||s.detail||s.aiDetail)
@@ -835,10 +1341,10 @@ window.__ModuleLoader__.load({
               set({data:latest})
               reportChangedCount(latest,sessionId)
               if(requestTab==='branches'||requestTab==='history'){
-                const listing=await call({action:requestTab,...(requestTab==='history'?{mode:'graph',limit:150}:{})},requestRepo,s.workspace)
+                const listing=await call({action:requestTab,...(requestTab==='history'?{mode:'graph',limit:prefs.historyLimit}:{})},requestRepo,s.workspace)
                 if(active&&!lock.current&&generation===requestGeneration&&s.tab===requestTab&&s.repo===requestRepo){
                   if(requestTab==='history'){
-                    const merged=mergeHistory(s.rows,listing.rows)
+                    const merged=mergeHistory(rowsRef.current,listing.rows)
                     set({rows:merged.rows,more:listing.more||merged.rows.length>listing.rows.length,...(merged.changed?{notice:t('historyRefreshNotice')}:{})})
                   }
                   else set({rows:listing})
@@ -856,12 +1362,12 @@ window.__ModuleLoader__.load({
             }
           }catch{}finally{refreshLock.current=false}
         }
-        const start=()=>{clearInterval(timer);active=true;timer=setInterval(run,15000)}
+        const start=()=>{clearInterval(timer);active=true;timer=setInterval(run,prefs.workbenchSeconds*1000)}
         const stop=()=>{active=false;clearInterval(timer)}
         const visibility=()=>{if(document.visibilityState==='visible'){void run();start()}else stop()}
         start();document.addEventListener('visibilitychange',visibility)
         return ()=>{stop();document.removeEventListener('visibilitychange',visibility)}
-      },[autoRefresh,sessionId,s.repo,s.workspace,data?.root,autoPaused,s.tab,s.base])
+      },[autoRefresh,prefs.workbenchSeconds,prefs.historyLimit,sessionId,s.repo,s.workspace,data?.root,autoPaused,s.tab,s.base])
       async function call(request,repo=s.repo,workspace=s.workspace) {
         const r=await ctx.connection.rpc.call('/api','branchlight-git/operate',{sessionId,request:{repo,workspace,...request}},lifetime.current?.signal)
         if (!r.ok) throw Error(request.action.startsWith('wt')?wtMessage(r.error.message):r.error.message)
@@ -876,7 +1382,7 @@ window.__ModuleLoader__.load({
         set({commit:{hash,text:'',files:[]},commitLoading:true,commitError:'',detail:null,fileHistory:null})
         try{
           if(s.tab!=='history'||!s.rows.length){
-            const page=await call({action:'history',mode:'graph',limit:150})
+            const page=await call({action:'history',mode:'graph',limit:prefs.historyLimit})
             if(commitRequest.current!==requestId)return
             set({tab:'history',rows:page.rows,more:page.more})
           }
@@ -906,12 +1412,12 @@ window.__ModuleLoader__.load({
         if(tab==='branches')set({rows:await call({action:tab},repo,workspace)})
         if(tab==='worktrees')set({wt:await call({action:'wtList'},repo,workspace)})
         if(tab==='history'){
-          const page=await call({action:tab,mode:'graph',limit:150},repo,workspace)
+          const page=await call({action:tab,mode:'graph',limit:prefs.historyLimit},repo,workspace)
           set({rows:page.rows,more:page.more})
         }
         if(tab==='compare'){
           const refs=await call({action:'branches'},repo,workspace)
-          const choices=compareBranches(refs,next.branch,next.upstream)
+          const choices=compareBranches(refs,next.branch,next.upstream,prefs.compareBase)
           const base=next.branch!=='(detached)'&&choices.some(item=>item.ref===s.base)?s.base:next.branch!=='(detached)'?choices[0]?.ref||'':''
           set({rows:refs,base,compare:null})
           if(base)set({compare:await call({action:'branchDiff',value:base},repo,workspace)})
@@ -936,7 +1442,7 @@ window.__ModuleLoader__.load({
         const {workspace,repos}=await call({action:'repositories'})
         const repo=readRepo(sessionId,workspace,repos)
         set({...closed,workspace,repos,data:null})
-        try{await refresh('status',repo,workspace);set({repos})}
+        try{await refresh(startupTab(),repo,workspace);set({repos})}
         catch(e){if(!data)set({page:'repositories',repo:'.'});throw e}
       })
       function openPr(next={}){
@@ -986,6 +1492,10 @@ window.__ModuleLoader__.load({
           set({activeProfile:active?.id||''})
         }
       }
+      function preferredRemote(list){
+        if(prefs.remote==='origin')return list.find(i=>i.name==='origin')
+        if(prefs.remote==='upstream')return [...list].sort((a,b)=>b.name.length-a.name.length).find(i=>data.upstream?.startsWith(i.name+'/'))
+      }
       async function pushRemote(chosen){
         const list=await call({action:'remoteList'})
         set({remoteList:list})
@@ -995,7 +1505,7 @@ window.__ModuleLoader__.load({
         }
         if(data?.root)reloadLocalAccounts(data.root)
         const current=await call({action:'remoteInfo'})
-        const info=list.find(item=>item.name===(chosen||current.remote))||list.find(item=>item.address||item.pushAddress)||list[0]
+        const info=(chosen?list.find(i=>i.name===chosen):preferredRemote(list))||list.find(item=>item.name===current.remote)||list.find(item=>item.address||item.pushAddress)||list[0]
         const target={remote:info.name,ref:'refs/heads/'+data.branch,address:info.pushAddress||info.address||''}
         set({remote:target})
         return target
@@ -1049,6 +1559,7 @@ window.__ModuleLoader__.load({
         const {header:ignoredPreviewHeader,rows:ignoredPreviewRows,...wireRequest}=request
         const {action,value,path}=request
         if(action==='diff'||action==='show'||action==='branchDiff'){
+          if(request.ignoreWhitespace===undefined&&prefs.ignoreWhitespace)request={...request,ignoreWhitespace:true}
           const files=action==='show'?s.commit.files:action==='branchDiff'?(s.compare?.files||[]):request.staged?data.staged:data.modified
           const entry=action==='diff'?(request.staged?data.staged:data.modified).find(f=>f.path===path):action==='branchDiff'?files.find(f=>f.path===path):null
           const text=await call(request)
@@ -1063,6 +1574,8 @@ window.__ModuleLoader__.load({
           const result=await call(request)
           return set({aiDetail:{...result,path:request.path,offset:request.offset}})
         }
+        const currentPrefs=preferences.get(), options=aiOptions(action,currentPrefs)
+        if(options&&(!currentPrefs[action]||['language','prompt','template','excludePatterns','conventional','stagedOnly','staged'].some(k=>options[k]!==request[k])))throw Error(t('aiChanged'))
         if(action!=='checkDivergence')set({ask:null})
         let result
         let targetRemote=request.remote
@@ -1133,7 +1646,7 @@ window.__ModuleLoader__.load({
         }
         if(['commit','amend','undoCommit','commitPush'].includes(action))set({msg:'',amending:false})
         if(['create','tag','rename'].includes(action))set({name:''})
-        if(action==='stash')set({note:'',include:false})
+        if(action==='stash')set({note:'',include:prefs.includeUntracked})
         set(closed)
         await refresh(tab)
       })}
@@ -1151,7 +1664,19 @@ window.__ModuleLoader__.load({
         const hide=field==='filter'&&s.detail?.path&&!s.detail.path.toLowerCase().includes(value.toLowerCase())
         set({[field]:value,...(hide?{detail:null}:{})})
       }})
-      function ask(action,value,extra={}) {remember();set({ask:{action,value,...extra},typed:'',notice:'',error:''})}
+      function aiOptions(action,p){
+        if(!['draft','prDraft','ciAnalyze'].includes(action))return null
+        const language=p.language==='auto'?ctx.locale.getLocale().active:p.language
+        const prompt=p[action+'Prompt']
+        const template=action==='draft'?p.commitTemplate:action==='prDraft'?p.prTemplate:''
+        return {language,...(prompt?{prompt}:{}),...(template?{template}:{}),
+          ...(action!=='ciAnalyze'&&p.excludePatterns?{excludePatterns:p.excludePatterns}:{}),
+          ...(action==='draft'?{conventional:p.conventional,stagedOnly:p.draftSource==='staged',staged:!!data.staged.length}:{})}
+      }
+      function ask(action,value,extra={}) {
+        remember()
+        set({ask:{action,value,...extra,...aiOptions(action,prefs)},typed:'',notice:'',error:''})
+      }
       function menu(item){remember();set({menu:item,error:'',notice:'',name:''})}
       const copyValue=(text,label='copy')=>task(async()=>{await navigator.clipboard.writeText(text);set({notice:t(label)+' ✓'})})
       const copy=(text,label='copy')=>btn(t(label),()=>copyValue(text,label))
@@ -1224,7 +1749,7 @@ window.__ModuleLoader__.load({
             for(const [name,child] of node.dirs){
               const dirPath=base?base+'/'+name:name,disabled=!!s.filter||!!s.group||!!data.conflict.length||k==='conflict'||child.count>500
               output.push(
-                h('details',{key:dirPath,open:true,className:base?'nested':''},
+                h('details',{key:dirPath,open:!!s.filter||prefs.treeDepth<0||dirPath.split('/').length<=prefs.treeDepth,className:base?'nested':''},
                   h('summary',null,
                     h('span',{className:'grow'},name+'/',h('small',{className:'sub'},' · '+child.count)),
                     row(
@@ -1268,6 +1793,7 @@ window.__ModuleLoader__.load({
           onClick:()=>set({group:s.group===k?'':k,detail:null,fileHistory:null,limit:100})},
           k&&h('strong',null,data[k].length),t(!k?'allFiles':k==='conflict'?'conflictShort':k))
         const syncState=data.branch==='(detached)'?t('detachedSync'):!data.upstream?(offline?t('noRemote'):t('noUpstream')):data.ahead&&data.behind?t('syncDiverged',{ahead:data.ahead,behind:data.behind}):data.ahead?t('syncAhead',{count:data.ahead}):data.behind?t('syncBehind',{count:data.behind}):t('syncCurrent')
+        const preferPush=prefs.commitAction==='commitPush'&&!offline&&data.branch!=='(detached)'&&!data.merging&&!s.amending
         const sync=h('div',{className:'syncStats'},data.upstream&&h('span',null,data.upstream),syncState)
         return h(R.Fragment,null,
           h('div',{className:'statusPage'},
@@ -1289,11 +1815,12 @@ window.__ModuleLoader__.load({
                 s.amending&&h('p',{className:'commitTargetEmpty'},t(data.staged.length?'amendTargetHint':'amendOnly')),
                 data.staged.length?h('div',{className:'commitTargetList',tabIndex:0},data.staged.map(file=>h('div',{key:file.path,className:'commitTarget'},h('code',null,file.code),file.path))):!s.amending&&!data.merging&&!blocked&&h('p',{className:'commitTargetEmpty'},t('commitTargetEmpty'))),
               (changed||data.merging||s.amending)&&h('div',{className:'commitDraft'},h('label',null,t('commitMessageLabel'),h('textarea',{rows:3,disabled:busy,placeholder:t(data.merging?'mergeCommit':s.amending?'amend':'message'),'aria-label':t('commitMessageLabel'),value:s.msg,onChange:e=>set({msg:e.target.value})})),
-                row(...['feat','fix','docs','refactor','chore'].map(p=>btn(p,()=>set({msg:p+': '+s.msg.replace(/^(feat|fix|docs|refactor|chore): /,'')}))),btn(t('draft'),()=>{
+                row(...['feat','fix','docs','refactor','chore'].map(p=>btn(p,()=>set({msg:p+': '+s.msg.replace(/^(feat|fix|docs|refactor|chore): /,'')}))),prefs.commitTemplate&&!s.amending&&!data.merging&&btn(t('useTemplate'),()=>set({msg:prefs.commitTemplate}),!!s.msg,'',!!s.msg?t('templateNeedsEmpty'):t('useTemplate')),btn(t('draft'),()=>{
+                  if(!prefs.draft)return
                   if(!availableDraft())return set({error:t('noDraftDiff'),notice:''})
-                  ask('draft',undefined,{language:ctx.locale.getLocale().active})
-                },blocked||!availableDraft()||s.amending&&!data.staged.length,'active')),
-                !blocked&&h('small',{className:'commitHint'},t(s.amending&&!data.staged.length?'amendNoDraft':!availableDraft()?'noDraftDiff':data.staged.length?'draftHint':'unstagedDraftNote')))),
+                  ask('draft')
+                },!prefs.draft||blocked||!availableDraft()||s.amending&&!data.staged.length,'active',!prefs.draft?t('aiOff'):t('draft'))),
+                prefs.draft&&!blocked&&h('small',{className:'commitHint'},t(!data.staged.length&&prefs.draftSource==='staged'?'onlyStagedHint':s.amending&&!data.staged.length?'amendNoDraft':!availableDraft()?'noDraftDiff':data.staged.length?'draftHint':'unstagedDraftNote')))),
             changed&&blocked&&h('small',{className:'commitHint bad'},t('commitBlockedConflict')),
             data.merging&&!blocked&&h('small',{className:'commitHint'},t('commitBlockedMerge')),
             changed&&!blocked&&!data.staged.length&&!data.merging&&!s.amending&&h('small',{className:'commitHint'},t('commitBlockedStage')),
@@ -1302,8 +1829,8 @@ window.__ModuleLoader__.load({
             s.amending&&h('small',{className:'commitHint bad'},t('amendMode')),
             !s.amending&&!data.merging&&(offline||data.branch==='(detached)')&&h('small',{className:'commitHint'},t(data.branch==='(detached)'?'detachedSync':'noRemote')),
             (changed||data.merging||s.amending)&&h('div',{className:'commitFooter'},
-              btn(t(data.merging?'mergeCommit':s.amending?'amend':'commit')+(data.merging||s.amending?'':' · '+data.staged.length),()=>ask(s.amending?'amend':'commit',s.msg),blocked||!s.msg.trim()||(!data.staged.length&&!s.amending&&!data.merging),'submit'),
-              btn(t('commitPush'),()=>task(commitPushReview),offline||data.branch==='(detached)'||blocked||data.merging||!s.msg.trim()||!data.staged.length||s.amending)),
+              btn(t(data.merging?'mergeCommit':s.amending?'amend':'commit')+(data.merging||s.amending?'':' · '+data.staged.length),()=>ask(s.amending?'amend':'commit',s.msg),blocked||!s.msg.trim()||(!data.staged.length&&!s.amending&&!data.merging),preferPush?'':'submit'),
+              btn(t('commitPush'),()=>task(commitPushReview),offline||data.branch==='(detached)'||blocked||data.merging||!s.msg.trim()||!data.staged.length||s.amending,preferPush?'submit':'')),
             data.lastMessage&&!data.merging&&h('div',{className:'row commitHistoryActions'},
               check('amend',v=>set({amending:v,msg:v?s.msg||data.lastMessage:s.msg===data.lastMessage?'':s.msg}),s.amending),
               !data.parent&&h('small',null,t('undoRoot')),
@@ -1317,7 +1844,7 @@ window.__ModuleLoader__.load({
         const list=await call({action:'remoteList'})
         set({remoteList:list})
         if(!list.length){set({error:t('noRemoteConfigured')});return}
-        const info=list.find(remote=>remote.name==='origin')||list[0]
+        const info=preferredRemote(list)||list.find(remote=>remote.name==='origin')||list[0]
         remember()
         set({ask:{action:'pushTag',value:tag,remote:info.name},typed:'',notice:'',error:'',remote:{remote:info.name,ref:'refs/tags/'+tag,address:info.pushAddress||info.address||''}})
       })}
@@ -1337,7 +1864,7 @@ window.__ModuleLoader__.load({
         const local=k==='heads',tag=k==='tags',active=local&&value===data.branch,ambiguous=k==='remotes'&&s.rows.includes('refs/heads/'+value)
         const remove=tag?'deleteTag':local?'deleteBranch':'deleteRemote'
         return h('section',null,h('strong',null,t(k)),h('div',{className:'mono'},value),
-          !active&&row(btn(t('switch'),()=>ask('switch',value,tag?{mode:'tag'}:{}),ambiguous,'active'),!tag&&['ff-only','normal','no-ff'].map(mode=>btn(t(mode==='ff-only'?'merge':mode),()=>ask('merge',value,{mode}),ambiguous))),
+          !active&&row(btn(t('switch'),()=>ask('switch',value,tag?{mode:'tag'}:{}),ambiguous,'active'),!tag&&['ff-only','normal','no-ff'].map(mode=>btn(t(mode==='ff-only'?'merge':mode),()=>ask('merge',value,{mode}),ambiguous,mode===prefs.mergeMode?'active':''))),
           local&&row(input('name','name'),btn(t('rename'),()=>ask('rename',value,{path:s.name.trim()}),!s.name.trim())),
           tag&&btn(t('pushTag'),()=>pushTagReview(value),!data.remotes.length,'active',!data.remotes.length?t('noRemoteConfigured'):t('pushTag')),
           !active&&btn(t(remove),()=>ask(remove,value),false,'bad'))
@@ -1365,7 +1892,7 @@ window.__ModuleLoader__.load({
         const selected=s.commit
         const selectedVisible=!!selected&&rows.some(item=>item.record.hash===selected.hash)
         const more=()=>task(async()=>{
-          const page=await call({action:'history',mode:'graph',offset:s.rows.length-1,limit:151})
+          const page=await call({action:'history',mode:'graph',offset:s.rows.length-1,limit:prefs.historyLimit+1})
           if(page.rows[0]?.hash!==s.rows.at(-1).hash)throw Error(t('historyChanged'))
           set({rows:s.rows.concat(page.rows.slice(1)),more:page.more})
         })
@@ -1457,6 +1984,8 @@ window.__ModuleLoader__.load({
           a==='clear'&&h('div',null,t('stashBox')+' · '+data.stashes.length),
           a==='revertAll'&&h('div',{className:'mono'},data.modified.map(f=>f.path).join('\n')),
           a==='draft'&&h('p',{className:'bad'},t('privacy')),
+          a==='draft'&&s.msg.trim()&&h('p',{className:'bad'},t('draftReplaces')),
+          (s.ask.prompt||s.ask.template)&&h('div',null,t('aiExtra'),h('div',{className:'mono box'},[s.ask.prompt,s.ask.template].filter(Boolean).join('\n\n'))),
           ['commit','amend','commitPush'].includes(a)&&h('details',{open:true},h('summary',null,t('staged')+' · '+data.staged.length),data.staged.map(f=>h('div',{key:f.path},f.code+'  '+f.path))),
           a==='draft'&&ds.kind==='unstaged'&&h('p',{className:'sub'},t('unstagedDraftNote')),
           a==='draft'&&h('details',{open:true},h('summary',null,t(ds.kind==='unstaged'?'modified':'staged')+' · '+ds.files.length),ds.files.map(f=>h('div',{key:f.path},f.code+'  '+f.path))),
@@ -1523,7 +2052,7 @@ window.__ModuleLoader__.load({
           h('div',{className:'patch',key:d.title+String(d.staged),tabIndex:0,'aria-label':t('preview')},content))
       }
       function compareView(){
-        const choices=compareBranches(s.rows,data.branch,data.upstream)
+        const choices=compareBranches(s.rows,data.branch,data.upstream,prefs.compareBase)
         const selected=s.compare&&s.compare.base===s.base?s.compare:null
         const files=selected?.files||[]
         const selector=h('div',{className:'compareBar'},
@@ -1623,7 +2152,6 @@ window.__ModuleLoader__.load({
           if(pr.checksState==='none')return t('prChecksNone')
           return t('prChecksUnknown')
         }
-        const language=ctx.locale.getLocale().active
         const createForm=h('div',{className:'prCard prForm'},
           h('strong',null,createLabel),h('p',{className:'sub'},t('prCreateHint')),
           h('div',{className:'prFormRow'},
@@ -1633,10 +2161,12 @@ window.__ModuleLoader__.load({
           h('label',null,bodyLabel,h('textarea',{rows:5,value:s.prBody,disabled:busy,placeholder:t('prBodyPlaceholder'),'aria-label':bodyLabel,maxLength:30000,onChange:e=>set({prBody:e.target.value})})),
           h('div',{className:'row'},
             h('label',{className:'prInline'},h('input',{type:'checkbox',checked:s.prDraft,disabled:busy,onChange:e=>set({prDraft:e.target.checked})}),t('prDraftMode')),
+            prefs.prTemplate&&btn(t('useTemplate'),()=>set({prBody:prefs.prTemplate}),!!s.prBody,'',!!s.prBody?t('templateNeedsEmpty'):t('useTemplate')),
             btn(t(gitlab?'mrAiDraft':'prAiDraft'),()=>{
+              if(!prefs.prDraft)return
               if(!base)return set({error:t('prNoBase'),notice:''})
-              ask('prDraft',undefined,{base,remote:o.remote,username:o.username||undefined,language})
-            },!base||busy||data.branch==='(detached)'||data.head==='(initial)','active'),
+              ask('prDraft',undefined,{base,remote:o.remote,username:o.username||undefined})
+            },!prefs.prDraft||!base||busy||data.branch==='(detached)'||data.head==='(initial)','active',!prefs.prDraft?t('aiOff'):t(gitlab?'mrAiDraft':'prAiDraft')),
             btn(createLabel,()=>{
               if(!base)return set({error:t('prNoBase'),notice:''})
               if(!s.prTitleText.trim())return set({error:t('prNeedTitle'),notice:''})
@@ -1651,7 +2181,7 @@ window.__ModuleLoader__.load({
               h('div',{className:'row'},
                 pr.url&&h('a',{href:pr.url,target:'_blank',rel:'noopener noreferrer'},t('prOpenLink')),
                 h('span',{className:'prBadge '+(pr.checksSupported?pr.checksState:'unknown')},checksText(pr)),
-                pr.checksSupported&&failed.length>0&&btn(t('prAiAnalyze'),()=>ask('ciAnalyze',String(pr.number),{remote:o.remote,username:o.username||undefined,language,name:failed.map(c=>c.name).join(', ')}),busy,'active')),
+                pr.checksSupported&&failed.length>0&&btn(t('prAiAnalyze'),()=>{if(prefs.ciAnalyze)ask('ciAnalyze',String(pr.number),{remote:o.remote,username:o.username||undefined,name:failed.map(c=>c.name).join(', ')})},!prefs.ciAnalyze||busy,'active',!prefs.ciAnalyze?t('aiOff'):t('prAiAnalyze'))),
               pr.checksError&&h('small',{className:'bad'},t('prChecksError')+pr.checksError),
               (pr.checks||[]).length>0&&h('details',{key:pr.number+':'+pr.checksState,open:pr.checksState==='failure'},h('summary',null,t('prChecksCount',{count:pr.checks.length})+' · '+t('prChecksList')),
                 h('div',{className:'prChecks'},pr.checks.map((check,i)=>h('div',{key:check.id||i,className:'row list'},
@@ -1756,16 +2286,19 @@ window.__ModuleLoader__.load({
         return s.tab==='status'?status():s.tab==='branches'?branches():history()
       }
       const wide=s.tab==='status'&&!depth||s.tab==='history'&&!depth||(s.tab==='compare'||s.tab==='ai')&&!depth||s.commit&&s.detail
-      return h('div',{ref:pane,className:'acgit',role:'region','data-branchlight-git-view':pendingInteraction?undefined:'','aria-label':t('title'),onKeyDown:e=>{
+      return h('div',{ref:pane,className:'acgit',style:{'--diff-size':prefs.diffFont+'px'},'data-wrap':prefs.wrap?'yes':undefined,role:'region','data-branchlight-git-view':pendingInteraction?undefined:'','aria-label':t('title'),onKeyDown:e=>{
         if(e.key==='Escape'&&depth&&!busy){e.stopPropagation();back()}
       }},h('style',null,css),!pendingInteraction&&h('style',null,gitViewCss),h('div',{className:wide?'content wide':'content'},
           h('header',null,row(h('h1',null,t('sessionTitle')),
             sessionId&&!s.ask&&btn(t('repositories'),()=>task(async()=>{const info=await call({action:'repositories'});if(info.workspace!==s.workspace)set({...initial,data:null});set({...closed,...info,page:'repositories'})})),
             sessionId&&!s.ask&&btn(t('remoteManage'),()=>task(credentials)),sessionId&&!s.ask&&btn('↻ '+t('refresh'),()=>data?load():open()),
-            sessionId&&!s.ask&&h('label',{className:'autoRefresh',title:t('refreshPaused')},h('input',{type:'checkbox',checked:autoRefresh,disabled:busy,onChange:e=>setAutoRefresh(e.target.checked)}),t('autoRefresh')+' · '+t('refreshSeconds',{seconds:15})),
+            sessionId&&!s.ask&&h('label',{className:'autoRefresh',title:t('refreshPaused')},h('input',{type:'checkbox',checked:autoRefresh,disabled:busy,onChange:e=>setAutoRefresh(e.target.checked)}),t('autoRefresh')+' · '+t('refreshSeconds',{seconds:prefs.workbenchSeconds})),
           ),
             data&&h('div',{className:'row sub'},h('span',{className:'grow clip',title:data.root},data.root),(depth||s.tab!=='status')&&data.branch&&h('strong',{className:'accent'},data.branch),(depth||s.tab!=='status')&&data.upstream&&h('span',null,data.upstream,'  ↑ ',data.ahead,'  ↓ ',data.behind))),
-          depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...['status','branches','worktrees','history','pr','compare','ai','stashTab'].map(k=>h('button',{type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:'')))),
+          depth?h('div',{className:'toolbar'},btn('← '+t('back'),back)):data&&!data.empty&&h('nav',{'aria-label':t('title')},...prefs.tabLayout.filter(k=>!k.startsWith('-')||k==='-'+s.tab).map(id=>{
+            const k=id.replace(/^-/,'')
+            return h('button',{key:k,type:'button',disabled:busy,'aria-current':k===s.tab?'page':undefined,onClick:()=>load(k)},t(k)+(k==='stashTab'&&data.stashes.length?' · '+data.stashes.length:''))
+          })),
           busy&&h('progress',{'aria-label':t('busy')}),s.error&&h('div',{className:'notice bad',role:'alert'},s.error),s.notice&&h('div',{className:'notice ok',role:'status'},s.notice),
           sessionId?body():h('section',{className:'placeholder'},t('selectSession'))))
     }
@@ -1789,10 +2322,12 @@ window.__ModuleLoader__.load({
         try{dispose?.()}catch{}
       }
       function HeaderGitChanges({sessionId}){
+        const prefs=preferences.useValues()
         R.useEffect(()=>{
           let stopped=false,busy=false,timer
           const abort=new AbortController()
           resetChangedCount(sessionId)
+          if(!prefs.showCount||!prefs.headerRefresh)return
           const rpc=request=>ctx.connection.rpc.call('/api','branchlight-git/operate',{sessionId,request},abort.signal)
           const tick=async()=>{
             if(stopped||busy||document.visibilityState!=='visible')return
@@ -1809,12 +2344,12 @@ window.__ModuleLoader__.load({
           }
           const schedule=()=>{
             clearInterval(timer);timer=undefined
-            if(document.visibilityState==='visible'){void tick();timer=setInterval(()=>{void tick()},20000)}
+            if(document.visibilityState==='visible'){void tick();timer=setInterval(()=>{void tick()},prefs.headerSeconds*1000)}
           }
           schedule()
           document.addEventListener('visibilitychange',schedule)
           return ()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',schedule);abort.abort()}
-        },[sessionId])
+        },[sessionId,prefs.showCount,prefs.headerRefresh,prefs.headerSeconds])
         return null
       }
       function ConversationGit({sessionId,useSessionStatus}){
@@ -1839,6 +2374,6 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('conversation.session.header.utilities',()=>ctx.slots.register({name:'conversation.session.header.utilities',id:`${id}-review`,order:20},HeaderReviewButton))
       ctx.slots.inject('conversation.view',()=>ctx.slots.register({name:'conversation.view',id:viewId,order:40,label:()=>displayedTabCount===undefined?t('sessionTitle'):t('sessionTabCount',{count:displayedTabCount}),locale:'branchlightGit'},ConversationGit))
     }}
-})(R, accounts, settings)
+})(R, accounts, settings, preferences)
   }
 })

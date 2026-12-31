@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
 // A small synchronous hook runner catches render-time errors without a browser.
-function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false,wtFull=true,wtReject={}}={}){
+function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false,wtFull=true,wtReject={},prefs={},storage=new Map(),historyInitial=null,historyExtra=[]}={}){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
   const calls=[],opened=[],tabDefs=[],localeMaps={}
   let wtRev=1
@@ -16,7 +16,8 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
     ]}
   const wtResult=()=>({trees:wtState.trees.map(item=>({...item})),snapshot:wtState.snapshot,full:wtState.full,createPrefix:wtState.createPrefix})
   const bumpWt=()=>{wtState.snapshot='wt-snapshot-'+(++wtRev)}
-  const storage=new Map()
+  const intervals=new Map()
+  if(Object.keys(prefs).length)storage.set('branchlight-git:preferences:v1',JSON.stringify(prefs))
   storage.set('branchlight-git:accounts:v1',JSON.stringify([{id:'gitee:gitee.com:alice',provider:'gitee',username:'alice',email:'alice@example.invalid',host:'gitee.com'}]))
   storage.set('branchlight-git:remote-accounts:C:/sample',JSON.stringify({gitee:'gitee:gitee.com:alice'}))
   const equal=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((value,i)=>Object.is(value,b[i]))
@@ -63,12 +64,16 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       const action=payload.request.action
       calls.push({...payload.request})
       const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','title','body','base','branch','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace'])
+      for(const key of ['prompt','template','conventional','stagedOnly','excludePatterns'])allowed.add(key)
       if(Object.keys(payload.request).some(key=>!allowed.has(key)))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
+      if(action==='draft')return {ok:true,value:'Generated commit'}
+      if(action==='credentialManager')return {ok:true,value:{ok:true}}
       if(action==='repositories')return {ok:true,value:{workspace:wtState.workspace,repos:['.']}}
       if(action==='status')return {ok:true,value:{...status,root:wtState.workspace,empty:payload.request.repo==='.'?status.empty:false}}
       if(action==='history'&&payload.request.mode==='graph'){
+        const initial=typeof historyInitial==='number'?commitRows.slice(0,historyInitial):(historyInitial??commitRows)
         if(payload.request.offset&&rejectMore)return {ok:false,error:{message:'historyChanged'}}
-        return {ok:true,value:{rows:payload.request.offset?[commitRows.at(-1)]:commitRows,more:!payload.request.offset}}
+        return {ok:true,value:{rows:payload.request.offset?[initial.at(-1),...historyExtra]:initial,more:!payload.request.offset}}
       }
       if(action==='stage'&&payload.request.path==='src')return {ok:true,value:'staged directory'}
       if(action==='diff'){
@@ -174,7 +179,7 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
   let useSessions
   const localStorage={getItem:key=>storage.has(key)?storage.get(key):null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)}
   const document={visibilityState:'visible',addEventListener(){},removeEventListener(){}}
-  vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(definition){loaded=definition}}},queueMicrotask,AbortController,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},localStorage,document}, {filename:'client.js'})
+  vm.runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(definition){loaded=definition}}},queueMicrotask,AbortController,setTimeout,clearTimeout,setInterval(fn,ms){intervals.set(fn,ms);return fn},clearInterval:fn=>intervals.delete(fn),localStorage,document}, {filename:'client.js'})
   plugin=loaded.factory(()=>React)
   renderTarget=()=>plugin.Panel({ctx,sessionId:'local-session',GitIcon:()=>null})
   const registrations=[]
@@ -188,7 +193,7 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
   })
   const main=registrations.find(entry=>entry.options.name==='main')
   const conversation=registrations.find(entry=>entry.options.name==='conversation.view')
-  return {render,get tree(){return tree},React,status,fileHistory,calls,opened,tabDefs,registrations,ctx,localeMaps,wtState,wtReject,GeneralSettings:main.component,Conversation:conversation.component,
+  return {render,get tree(){return tree},React,status,fileHistory,calls,opened,tabDefs,registrations,ctx,localeMaps,wtState,wtReject,storage,intervals,GeneralSettings:main.component,Conversation:conversation.component,
     renderNode(fn){renderTarget=fn;render()},
     renderMain(){renderTarget=()=>main.component({});render()},renderConversation(sessionId='local-session',pendingInteraction){
       renderTarget=()=>conversation.component({sessionId,useSessionStatus:select=>select(new Map([[sessionId,{pendingInteraction}]]))});render()}}
@@ -214,6 +219,102 @@ const selectByLabel=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.ty
 const ariaButton=(tree,label)=>{let found;walk(tree,node=>{if(!found&&node.type==='button'&&node.props?.['aria-label']===label)found=node});return found}
 const cardOf=(tree,id)=>{let found;walk(tree,node=>{if(!found&&node.props?.['data-wt-id']===id)found=node});return found}
 const tick=()=>new Promise(resolve=>setTimeout(resolve,15))
+function attr(tree,key,value){let found;walk(tree,node=>{if(node.props?.[key]===value)found=node});return found}
+
+test('search and edit typed preferences without searching saved text or dispatching Git writes',async()=>{
+  const h=harness({prefs:{commitTemplate:'private-example'}});h.renderMain();await tick()
+  const search=value=>attr(h.tree,'data-settings-search','true').props.onChange({target:{value}})
+  const pref=name=>attr(h.tree,'data-preference',name)
+  search('private-example');assert(!pref('commitTemplate'))
+  search('gitee');assert(attr(h.tree,'data-category','accounts'));assert(attr(h.tree,'data-section','addProfile'))
+  search('历史每页');assert(pref('historyLimit'));assert(!pref('draft'))
+  pref('historyLimit').props.onChange({target:{value:'30'}})
+  attr(h.tree,'data-settings-category','refresh').props.onClick()
+  pref('workbenchRefresh').props.onChange({target:{checked:true}})
+  attr(h.tree,'data-settings-category','accounts').props.onClick()
+  await button(h.tree,'credentialManager').props.onClick()
+  assert.equal(h.calls.at(-1).action,'credentialManager')
+  const panel=harness({storage:h.storage});panel.render();await tick()
+  assert.deepEqual([...panel.intervals.values()],[15000])
+  await button(panel.tree,'history').props.onClick()
+  assert.equal(panel.calls.at(-1).limit,30)
+})
+
+test('tab order, hidden startup fallback and confirmed reset are scoped to preferences',async()=>{
+  const h=harness({prefs:{draftPrompt:'Custom',startTab:'pr'}});h.renderMain();await tick()
+  const el=(key,value)=>attr(h.tree,'data-'+key,value)
+  el('settings-category','display').props.onClick()
+  assert(el('tab-visible','status').props.disabled)
+  el('tab-visible','pr').props.onChange({target:{checked:false}})
+  ariaButton(h.tree,'tabUp · 分支').props.onClick()
+  el('settings-category','ai').props.onClick()
+  el('settings-reset','ai').props.onClick()
+  assert.equal(el('preference','draftPrompt').props.value,'Custom')
+  el('settings-reset-confirm','ai').props.onClick()
+  assert.equal(el('preference','draftPrompt').props.value,'')
+  const panel=harness({storage:h.storage});panel.render();await tick()
+  assert(button(panel.tree,'app.js'));assert(!button(panel.tree,'pr'));assert(!panel.calls.some(c=>c.action==='prOverview'))
+  let nav;walk(panel.tree,n=>{if(n.type==='nav')nav=n});assert.equal(textOf(nav.props.children[0]),'branches')
+})
+
+test('initial tab, pagination preferences, filtered diff and session tab memory',async()=>{
+  const h=harness({prefs:{rememberTab:true,startTab:'history',historyLimit:50,ignoreWhitespace:true,diffView:'unified',workbenchRefresh:true,workbenchSeconds:60}})
+  h.render();await tick();assert.equal(h.calls.at(-1).limit,50)
+  assert.deepEqual([...h.intervals.values()],[60000])
+  await button(h.tree,'status').props.onClick();await button(h.tree,'app.js').props.onClick()
+  assert.equal(h.calls.at(-1).ignoreWhitespace,true)
+  assert(!button(h.tree,'unstageHunk'));assert(!textOf(h.tree).includes('leftSide'))
+  const again=harness({storage:h.storage});again.render();await tick()
+  assert(button(again.tree,'app.js'));assert(!again.calls.some(c=>c.action==='history'))
+})
+
+test('templates never overwrite manual messages and AI options travel only after confirmation',async()=>{
+  const prefs={commitTemplate:'Summary:',draftPrompt:'Use short verbs',language:'en',conventional:false,draftSource:'staged',excludePatterns:'private/*',commitAction:'commitPush'}
+  const h=harness({prefs});h.render();await tick()
+  assert.equal(button(h.tree,'commitPush').props.className,'submit')
+  button(h.tree,'useTemplate').props.onClick();assert(button(h.tree,'useTemplate').props.disabled);assert.equal(button(h.tree,'useTemplate').props.title,'templateNeedsEmpty')
+  assert.equal(attr(h.tree,'aria-label','commitMessageLabel').props.value,'Summary:')
+  button(h.tree,'draft').props.onClick();assert(textOf(h.tree).includes(prefs.draftPrompt));assert(textOf(h.tree).includes('draftReplaces'));assert(!h.calls.some(c=>c.action==='draft'))
+  await button(h.tree,'confirm · draft').props.onClick()
+  const request=h.calls.at(-1);assert.equal(request.action,'draft');assert.equal(request.prompt,prefs.draftPrompt)
+  assert.equal(request.template,prefs.commitTemplate);assert.equal(request.language,'en');assert.equal(request.stagedOnly,true);assert.equal(request.conventional,false);assert.equal(request.excludePatterns,'private/*')
+  button(h.tree,'draft').props.onClick();h.storage.set('branchlight-git:preferences:v1',JSON.stringify({...prefs,draft:false}))
+  await button(h.tree,'confirm · draft').props.onClick();assert.equal(h.calls.filter(c=>c.action==='draft').length,1);assert(textOf(h.tree).includes('aiChanged'))
+  const off=harness({prefs:{draft:false,prDraft:false,ciAnalyze:false}});off.render();await tick();assert(button(off.tree,'draft').props.disabled&&button(off.tree,'draft').props.title==='aiOff')
+  await button(off.tree,'pr').props.onClick();assert(button(off.tree,'prAiDraft').props.disabled&&button(off.tree,'prAiDraft').props.title==='aiOff');assert(button(off.tree,'prAiAnalyze').props.disabled&&button(off.tree,'prAiAnalyze').props.title==='aiOff')
+})
+
+test('auto-refresh merges history using the latest loaded pages instead of a stale render',async()=>{
+  const extra={hash:'d'.repeat(40),parents:['c'.repeat(40)],time:Date.now()-15000,author:'Tester',subject:'Paged commit',labels:[],files:[]}
+  const h=harness({prefs:{workbenchRefresh:true,workbenchSeconds:5},historyInitial:2,historyExtra:[extra]})
+  h.render();await tick();await button(h.tree,'history').props.onClick();await tick()
+  assert(textOf(h.tree).includes('records (2+'))
+  await button(h.tree,'more').props.onClick();await tick()
+  assert(textOf(h.tree).includes('Paged commit'))
+  const run=[...h.intervals.keys()][0]
+  run();await tick();await tick()
+  assert(h.calls.some(c=>c.action==='history'&&!c.offset&&c.limit===150))
+  assert(textOf(h.tree).includes('Paged commit'),'history auto-refresh keeps already loaded pages')
+})
+
+test('diff typography, wrapping and whitespace preferences also apply outside the main status view',async()=>{
+  const h=harness({prefs:{ignoreWhitespace:true,diffFont:16,wrap:true}})
+  const review=h.registrations.find(e=>e.options.name==='sidebar.right.pane.tab')
+  h.renderNode(()=>review.component({sessionId:'local-session',useTabInfo:()=>({tab:{actions:{close(){}}}})}));await tick()
+  const reviewRoot=attr(h.tree,'data-branchlight-review','')
+  assert.equal(reviewRoot.props.style['--diff-size'],'16px');assert.equal(reviewRoot.props['data-wrap'],'yes')
+  await button(h.tree,'src/lib/tool.js').props.onClick();await tick()
+  assert(h.calls.some(c=>c.action==='diff'&&c.path==='src/lib/tool.js'&&c.ignoreWhitespace===true))
+  const ai=harness({prefs:{diffFont:16,wrap:true}});ai.render();await tick()
+  await button(ai.tree,'ai').props.onClick();await tick()
+  await buttonContaining(ai.tree,'src/app.js').props.onClick();await tick()
+  // Inspect attributes and shared CSS rather than relying on a browser layout engine.
+  const root=ai.tree
+  assert.equal(root.props.style['--diff-size'],'16px');assert.equal(root.props['data-wrap'],'yes')
+  const css=textOf(ai.tree)
+  assert(css.includes('font-size:var(--diff-size,12px)'))
+  assert(css.includes('.aiLine,.aiSnippet pre'))
+})
 
 test('workbench renders status, side-by-side diff and file history without a hook error',async()=>{
   const h=harness();h.render()
@@ -529,6 +630,32 @@ test('general default identity is not auto-applied over an existing repository i
   assert(!h.calls.some(call=>call.action==='identitySave'),'opening an existing conversation does not overwrite repository identity with the global default')
 })
 
+test('header and review polling are independent; manual review still opens when disabled',async()=>{
+  for(const prefs of [{showCount:false},{headerRefresh:false},{headerSeconds:60}]){
+    const h=harness({prefs}),counter=h.registrations.find(e=>e.options.id==='branchlight-git-changes')
+    h.renderNode(()=>counter.component({sessionId:'s'}));await tick()
+    assert.deepEqual([...h.intervals.values()],prefs.headerSeconds?[60000]:[])
+    if(!prefs.headerSeconds)assert.equal(h.calls.length,0)
+  }
+  for(const reviewRefresh of [true,false]){
+    const h=harness({prefs:{reviewRefresh,reviewSeconds:30}}),review=h.registrations.find(e=>e.options.name==='sidebar.right.pane.tab')
+    h.renderNode(()=>review.component({sessionId:'s',useTabInfo:()=>({tab:{actions:{}}})}));await tick()
+    assert.deepEqual([...h.intervals.values()],reviewRefresh?[30000]:[])
+    assert(button(h.tree,'src/app.js'))
+  }
+})
+
+test('merge, stash and push preferences change defaults but do not execute actions',async()=>{
+  const h=harness({prefs:{mergeMode:'no-ff',includeUntracked:true,remote:'upstream'}})
+  h.status.upstream='gitee/main';h.render();await tick()
+  await button(h.tree,'push').props.onClick();assert(buttonContaining(h.tree,'✓ gitee'))
+  button(h.tree,'cancel').props.onClick();await button(h.tree,'branches').props.onClick()
+  button(h.tree,'feature').props.onClick();assert.equal(button(h.tree,'no-ff').props.className,'active')
+  buttonContaining(h.tree,'← back').props.onClick();await button(h.tree,'stashTab').props.onClick()
+  button(h.tree,'saveStash').props.onClick();assert(textOf(h.tree).includes('include'))
+  assert(!h.calls.some(c=>['push','merge','stash'].includes(c.action)))
+})
+
 test('Git tab shows the active session change count and refreshes its label',async()=>{
   const h=harness()
   const counter=h.registrations.find(entry=>entry.options.id==='branchlight-git-changes')
@@ -643,6 +770,19 @@ test('PR tab lists pull requests and CI checks, then analyzes a failed check aft
   const analysis=h.calls.find(call=>call.action==='ciAnalyze')
   assert.equal(analysis.value,'12');assert.equal(analysis.name,'tests');assert(analysis.language)
   assert(textOf(h.tree).includes('Likely cause: assertion mismatch.')&&textOf(h.tree).includes('prAnalysisFor #12'))
+})
+
+test('PR and CI receive their own confirmed prompts, not unrelated settings',async()=>{
+  const h=harness({prefs:{language:'en',prDraftPrompt:'Outline',prTemplate:'## Changes',ciAnalyzePrompt:'Identify causes',excludePatterns:'private/*'}})
+  h.render();await tick();await button(h.tree,'pr').props.onClick()
+  button(h.tree,'useTemplate').props.onClick();assert(button(h.tree,'useTemplate').props.disabled)
+  for(const [label,action] of [['prAiDraft','prDraft'],['prAiAnalyze','ciAnalyze']]){
+    button(h.tree,label).props.onClick();await button(h.tree,'confirm · '+action).props.onClick()
+    const req=h.calls.find(c=>c.action===action);assert.equal(req.language,'en')
+    assert.equal(req.prompt,action==='prDraft'?'Outline':'Identify causes')
+    assert.equal(req.template,action==='prDraft'?'## Changes':undefined)
+    assert.equal(req.excludePatterns,action==='prDraft'?'private/*':undefined)
+  }
 })
 
 test('AI drafts PR fields without creating a PR and creation requires confirmation',async()=>{

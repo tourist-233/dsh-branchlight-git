@@ -4,7 +4,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { excerpt, sanitizeEvidence, sanitizeStat, generatePrDraft, analyzeCiFailure } from './draft.js'
+import { excerpt, sanitizeEvidence, sanitizeStat, generatePrDraft, analyzeCiFailure, parseExcludePatterns } from './draft.js'
 
 const exec = promisify(execFile)
 const API_TIMEOUT = 25000
@@ -542,6 +542,8 @@ async function createPull(ctx, resolved, request, credential, fetchImpl, signal)
 }
 
 async function draftPull(ctx, session, root, resolved, request, signal) {
+  const excludePatterns = request.excludePatterns
+  parseExcludePatterns(excludePatterns)
   const base = request.base
   const common = await baseCommit(root, resolved.remote, base, resolved.branch, signal)
   let commits = []
@@ -550,12 +552,12 @@ async function draftPull(ctx, session, root, resolved, request, signal) {
       .map(line => sanitizeEvidence(line, 300)).filter(Boolean)
   } catch {}
   let stat = '', diff = ''
-  try { stat = sanitizeStat(await git(root, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--stat', common, resolved.head, '--'], signal), 4000) } catch {}
-  try { diff = excerpt(await git(root, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3', common, resolved.head, '--'], signal)) } catch {}
+  try { stat = sanitizeStat(await git(root, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--stat', common, resolved.head, '--'], signal), 4000, excludePatterns) } catch {}
+  try { diff = excerpt(await git(root, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3', common, resolved.head, '--'], signal), excludePatterns) } catch {}
   if (!commits.length && !stat && !diff) throw Error('当前分支相对目标分支没有可描述的改动。')
   return generatePrDraft(ctx, session, {
     platform: PROVIDERS[resolved.provider], repository: resolved.path, base, head: resolved.branch, commits, stat, diff,
-  }, request.language, signal)
+  }, request.language, signal, { prompt: request.prompt, template: request.template })
 }
 
 async function analyzeFailure(ctx, session, resolved, request, credential, fetchImpl, signal) {
@@ -613,7 +615,7 @@ async function analyzeFailure(ctx, session, resolved, request, credential, fetch
     platform: PROVIDERS[resolved.provider], repository: resolved.path, prNumber: number, prTitle: title,
     failedChecks: failed.map(check => ({ name: check.name, state: check.state, url: safeUrl(check.url).split(/[?#]/)[0] })),
     evidence,
-  }, request.language, signal)
+  }, request.language, signal, { prompt: request.prompt })
   return { provider: resolved.provider, platform: PROVIDERS[resolved.provider], prNumber: number, checks: failed.map(check => check.name), excerptChars: evidence.length, analysis }
 }
 

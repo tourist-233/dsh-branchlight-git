@@ -1,7 +1,17 @@
-// General settings can mount without a session or a repository.
-export function createSettings(R, accounts) {
+export function createSettings(R, accounts, preferences) {
   const h=R.createElement
   const {accountKey,globalDefaultKey,globalSignatureKey,providers,providerHosts,readJSON,writeJSON,validProfile,readLocalAccounts}=accounts
+  // Keep every helper inside this factory: the client bundle embeds it via Function#toString.
+  const NAV_ICONS={
+    all:['M4 4h6v6H4z','M14 4h6v6h-6z','M4 14h6v6H4z','M14 14h6v6h-6z'],
+    basic:['M4 6h8','M16 6h4','M4 12h3','M11 12h9','M4 18h10','M18 18h2','M12 4v4','M7 10v4','M14 16v4'],
+    accounts:['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z','M4 20c1.5-3.2 4.4-4.6 8-4.6s6.5 1.4 8 4.6'],
+    environment:['M4 5h16v14H4z','M7 9l2.5 2.5L7 14','M12 15h4'],
+    display:['M3 5h18v11H3z','M9 20h6','M12 16v4'],
+    refresh:['M20 11a8 8 0 0 0-14.5-4.2L4 9','M4 4v5h5','M4 13a8 8 0 0 0 14.5 4.2L20 15','M20 20v-5h-5'],
+    git:['M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M6 7v14','M6 9c0 3 3 5 7 5h5','M18 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 16v5'],
+    ai:['M12 3l1.8 4.6L18 9.5l-4.2 1.9L12 16l-1.8-4.6L6 9.5l4.2-1.9L12 3z','M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z'],
+  }
   const labels={
     githubConnected:['GitHub 已连接','GitHub connected'],
     addAccount:['添加另一个 GitHub 账号','Add another GitHub account'],
@@ -32,15 +42,15 @@ export function createSettings(R, accounts) {
     generalSubtitle:['本机账号凭据与默认身份设置；无需打开会话。','Local account credentials and default identity. No session is required.'],
     accountLoginMethods:['账号登录方式','Account sign-in methods'],
     defaultAccount:['新仓库默认身份','Default identity for new repositories'],
-    defaultHelp:['选择一个已保存账号后点击「设为默认」，会立即写入本机 Git 全局署名；之后初始化新仓库时会自动使用它。已有仓库不会被覆盖。','Choose a saved account and click Set default to write the local global Git identity. New repositories initialized afterward use it; existing repositories are not overwritten.'],
+    defaultHelp:['选择一个已保存账号后点击「设为默认」，会立即写入本机 Git 全局署名；之后初始化新仓库时也会把它写入该仓库的本地身份。不会改动已有仓库的本地配置，但未单独设置身份的仓库仍会沿用全局配置。','Choose a saved account and click Set default to write the local global Git identity. New repositories initialized afterward also receive it as their local identity. Existing repositories keep their local configuration, but repositories without their own identity still fall back to the global setting.'],
     setDefault:['设为默认','Set default'],
     defaultSet:['已设为新仓库默认身份','Default identity selected'],
-    noDefault:['还没有设置默认账号。先添加一个手动凭据，或填写下方默认 Git 署名。','No default account is set. Add a manual credential or fill in the default Git identity below.'],
+    noDefault:['还没有设置默认账号。先添加一个手动凭据，或到「基础设置」填写默认 Git 署名。','No default account is set. Add a manual credential, or fill in the default Git identity under Basics.'],
     globalSignature:['默认 Git 署名','Default Git identity'],
     signatureName:['Git 提交姓名','Git commit name'],
     signatureEmail:['Git 提交邮箱','Git commit email'],
     saveSignature:['保存默认署名','Save default identity'],
-    signatureSaved:['默认署名已保存；不会自动覆盖已有仓库。','Default identity saved. Existing repositories will not be changed automatically.'],
+    signatureSaved:['默认署名已保存到本机全局 Git 配置；不会写入已有仓库的本地配置。','Default identity saved to the local global Git configuration. Existing repositories keep their local configuration.'],
     signatureRequired:['请输入有效的提交姓名和邮箱。','Enter a valid commit name and email.'],
     defaultBranchName:['新仓库默认分支','Default branch for new repositories'],
     defaultBranchNameHelp:['只影响之后初始化的新仓库，不会修改现有仓库或当前分支。','Only affects repositories initialized later. Existing repositories and branches are unchanged.'],
@@ -61,13 +71,169 @@ export function createSettings(R, accounts) {
     githubLogout:['退出本机账号','Sign out locally'],
     credentialManager:['Windows 凭据管理器','Windows Credential Manager'],
     gcm:['未检测到 Git Credential Manager','Git Credential Manager unavailable'],
+    settingsEyebrow:['本机通用设置','Local preferences'],
+    categoryAll:['全部概览','All settings'],
+    categoryBasic:['基础设置','Basics'],
+    categoryAccounts:['账号与凭据','Accounts & credentials'],
+    categoryEnvironment:['Git 环境','Git environment'],
+    categoryDisplay:['界面与显示','Interface & display'],
+    categoryRefresh:['自动刷新','Auto refresh'],
+    categoryGit:['提交与同步','Commit & sync'],
+    categoryAi:['AI 助手','AI assistant'],
+    categoryBasicDesc:['新仓库的默认分支与默认 Git 署名。','Default branch and Git identity for new repositories.'],
+    categoryAccountsDesc:['管理本机账号、登录方式与凭据。','Manage local accounts, sign-in methods and credentials.'],
+    categoryEnvironmentDesc:['检查本机 Git 与凭据管理器。','Inspect local Git and Git Credential Manager.'],
+    categoryDisplayDesc:['Git 工作台的初始页面、文件与差异视图、提交历史显示和标签改动计数。','Initial Git tab, file and diff views, commit history display and Git tab change count.'],
+    categoryRefreshDesc:['工作台、右侧审查面板与 Git 标签改动检测的自动刷新开关和间隔。','Auto-refresh switches and intervals for the workbench, review panel and Git tab change detection.'],
+    categoryGitDesc:['合并、储藏、推送、提交与比较的默认选择，以及提交说明模板。','Preferred merge, stash, push, commit and comparison defaults, plus the commit message template.'],
+    categoryAiDesc:['AI 生成提交说明、PR 文案与 CI 失败分析的开关、输出语言、提示词及敏感文件排除规则。','Toggles, output language, instructions and sensitive-file exclusions for AI commit messages, PR drafts and CI analysis.'],
+    settingsCategories:['设置分类','Settings categories'],
+    settingsSearch:['搜索全部设置…','Search all settings…'],
+    settingsSearchLabel:['搜索设置','Search settings'],
+    clearSearch:['清除搜索','Clear search'],
+    searchResults:['找到 {count} 项匹配的设置','{count} matching settings'],
+    noSearchResults:['没有找到匹配的设置，换个关键词试试吧。','No matching settings. Try a different keyword.'],
+    preferencesTitle:['偏好选项','Preferences'],
+    preferencesHint:['修改会立即保存在本机。','Changes are saved locally as soon as you make them.'],
+    autoSavedHint:['偏好修改会自动保存在本机。','Preference changes are saved locally as you go.'],
+    resetPreferences:['恢复本分类默认值','Reset category defaults'],
+    preferencesReset:['已恢复本分类的默认偏好。','Category preferences restored to defaults.'],
+    preferencesUnavailable:['偏好设置当前不可用。','Preferences are currently unavailable.'],
+    noPreferences:['这个分类暂时没有额外偏好项。','No extra preferences in this category yet.'],
+    secretHint:['请勿填写访问令牌、密码或其他密钥；凭据请交由 Git Credential Manager 保管。','Do not enter access tokens, passwords or other secrets here. Keep credentials in Git Credential Manager.'],
+    enabled:['已开启','On'],
+    disabled:['已关闭','Off'],
+    refreshAccounts:['刷新账号列表','Refresh accounts'],
+    accountsRefreshed:['账号信息已刷新。','Accounts refreshed.'],
+    credentialManagerOpened:['已打开 Windows 凭据管理器。','Windows Credential Manager opened.'],
+    resetConfirm:['恢复本分类默认值会清空其中的提示词、模板或排除规则等自定义内容，且无法撤销。','Resetting this category clears custom prompts, templates or exclusion rules and cannot be undone.'],
+    resetConfirmAction:['确认恢复默认值','Confirm reset'],
+    tabUp:['上移','Move up'],tabDown:['下移','Move down'],
+    resetConfirmLabel:['确认恢复本分类默认值','Confirm category reset'],
   }
-  const settingsCss=`.acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}`
+  const settingsCss=`
+    .acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+    .acgit.gsc{background:radial-gradient(1100px 380px at 100% -8%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 72%),var(--dsw-alias-bg-base)}
+    .acgit .gscHero{position:sticky;top:0;z-index:6;margin:0;background:color-mix(in srgb,var(--dsw-alias-bg-base) 88%,transparent);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid var(--line)}
+    .acgit .gscHeroInner{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,340px);align-items:end;gap:14px 24px;max-width:1180px;margin:0 auto;padding:20px clamp(20px,4vw,44px) 16px}
+    .acgit .gscEyebrow{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:5px}
+    .acgit .gscHero h1{font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.3;margin:0}
+    .acgit .gscHero .sub{margin:6px 0 0;font-size:12.5px;color:var(--dsw-alias-label-secondary);line-height:1.55}
+    .acgit .gscSearch{position:relative;display:flex;align-items:center;min-width:0}
+    .acgit .gscSearchIcon{position:absolute;left:12px;width:15px;height:15px;color:var(--dsw-alias-label-tertiary);pointer-events:none}
+    .acgit .gscSearchInput{width:100%;height:38px;padding:0 36px 0 34px;border-radius:11px;border:1px solid var(--line);background:var(--dsw-alias-bg-layer-1);font-size:13px;color:var(--dsw-alias-label-primary);transition:border-color .15s,box-shadow .15s}
+    .acgit .gscSearchInput::-webkit-search-cancel-button{display:none}
+    .acgit .gscSearchClear{position:absolute;right:7px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-secondary);font-size:15px;line-height:1}
+    .acgit .gscSearchClear:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+    .acgit .gscNotices{max-width:1180px;margin:0 auto;padding:10px clamp(20px,4vw,44px) 0}
+    .acgit .gscNotices .notice{margin:0 0 6px}
+    .acgit .gscBody{display:grid;grid-template-columns:minmax(176px,212px) minmax(0,1fr);gap:22px 28px;align-items:start;max-width:1180px;margin:0 auto;padding:20px clamp(20px,4vw,44px) 56px}
+    .acgit .gscSide{position:sticky;top:122px;min-width:0}
+    .acgit .gscNav{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:3px;margin:0;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}
+    .acgit .gscNav button.gscNavItem{display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:13px;font-weight:500;line-height:1.35;text-align:left;overflow-wrap:normal;transition:background .15s,color .15s,border-color .15s}
+    .acgit .gscNav button.gscNavItem:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+    .acgit .gscNav button.gscNavItem[aria-current]{background:color-mix(in srgb,var(--accent) 13%,transparent);border-color:color-mix(in srgb,var(--accent) 30%,transparent);color:var(--accent);font-weight:600}
+    .acgit .gscNavIcon{flex:none;width:15px;height:15px;opacity:.9}
+    .acgit .gscNavText{flex:1;min-width:0;overflow-wrap:anywhere}
+    .acgit .gscSideHint{margin:10px 6px 0;font-size:11.5px;color:var(--dsw-alias-label-tertiary);line-height:1.6}
+    .acgit .gscMain{min-width:0;display:flex;flex-direction:column;gap:22px}
+    .acgit .gscSearchMeta{padding:0 2px;margin:0 0 -8px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+    .acgit .gscCategory{min-width:0;display:flex;flex-direction:column;gap:11px}
+    .acgit .gscCatHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 2px}
+    .acgit .gscCatTitle{min-width:0}
+    .acgit .gscCatTitle h2{font-size:15.5px;font-weight:600;line-height:1.4;margin:0;letter-spacing:.01em}
+    .acgit .gscCatTitle p{margin:3px 0 0;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.55}
+    .acgit .gscReset{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;font-size:12px;font-weight:500;border-radius:9px;border:1px solid var(--line);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary)}
+    .acgit .gscReset::before{content:'↺';font-size:12px;line-height:1;opacity:.8}
+    .acgit .gscReset:hover{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--line));background:color-mix(in srgb,var(--accent) 8%,transparent)}
+    .acgit .gscConfirm{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;padding:10px 12px;border:1px solid color-mix(in srgb,var(--bad) 38%,var(--line));border-radius:11px;background:color-mix(in srgb,var(--bad) 8%,var(--dsw-alias-bg-layer-1))}
+    .acgit .gscConfirmText{margin:0;font-size:12.5px;line-height:1.55;color:var(--dsw-alias-label-primary);flex:1 1 240px;min-width:0}
+    .acgit .gscConfirmActions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+    .acgit .gscConfirmActions button{padding:5px 10px;font-size:12px;font-weight:500}
+    .acgit .gscConfirmActions button.gscConfirmOk{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line));font-weight:600}
+    .acgit .gscCatBody{display:flex;flex-direction:column;gap:11px;min-width:0}
+    .acgit .gscCatBody>section{margin:0;padding:15px 16px;border:1px solid var(--line);border-radius:13px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent)}
+    .acgit .gscCatBody>section.gscPrefSection{padding:2px 16px 4px}
+    .acgit .gscCatBody>section.gscPrefSection>:not(:first-child){margin-top:0}
+    .acgit .gscPrefSectionHead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:12px 0 3px}
+    .acgit .gscPrefSectionHead .sub{font-size:11.5px}
+    .acgit .gscPref{display:flex;flex-direction:column;gap:7px;padding:13px 0;border-top:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
+    .acgit .gscPrefHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .acgit .gscTab{display:flex;gap:6px;align-items:center;margin-top:6px}
+    .acgit .gscTab label{display:flex;flex:1;gap:8px;align-items:center}
+    .acgit .gscTab input{width:auto;accent-color:var(--accent)}
+    .acgit .gscTab button{padding:2px 9px}
+    .acgit .gscPrefText{min-width:0;display:flex;flex-direction:column;gap:4px}
+    .acgit .gscPrefLabel{display:block;margin:0;font-size:13.5px;font-weight:600;line-height:1.45;color:var(--dsw-alias-label-primary);cursor:pointer}
+    .acgit .gscPrefHelp{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+    .acgit .gscSelect{width:100%;max-width:100%;min-height:36px;padding:8px 10px;font:inherit;font-size:13px;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:9px;cursor:pointer}
+    .acgit .gscTextarea{display:block;width:100%;min-height:76px;padding:9px 11px;font:inherit;font-size:13px;line-height:1.6;border-radius:10px;border:1px solid var(--line);background:var(--soft);resize:vertical}
+    .acgit .gscSecretHint{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}
+    .acgit .gscSecretHint::before{content:'ⓘ';flex:none;font-size:11px;line-height:1.6;opacity:.85}
+    .acgit .gscSwitch{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary);user-select:none}
+    .acgit .gscSwitch input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;pointer-events:none}
+    .acgit .gscSwitchTrack{position:relative;display:inline-block;flex:none;width:36px;height:20px;border-radius:999px;background:var(--soft);border:1px solid var(--line);transition:background .18s,border-color .18s}
+    .acgit .gscSwitchThumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-label-tertiary);transition:transform .18s,background .18s}
+    .acgit .gscSwitch input:checked+.gscSwitchTrack{background:color-mix(in srgb,var(--accent) 26%,var(--soft));border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+    .acgit .gscSwitch input:checked+.gscSwitchTrack .gscSwitchThumb{transform:translateX(16px);background:var(--accent)}
+    .acgit .gscSwitch input:focus-visible+.gscSwitchTrack{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+    .acgit .gscEmpty,.acgit .gscNoResults{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:26px 18px;border:1px dashed var(--line);border-radius:13px;color:var(--dsw-alias-label-secondary);font-size:12.5px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 60%,transparent)}
+    .acgit .gscMain input:focus-visible,.acgit .gscMain select:focus-visible,.acgit .gscMain textarea:focus-visible,.acgit .gscSearchInput:focus-visible{outline:none;border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)}
+    .acgit .gscMain .accountCard{background:var(--dsw-alias-bg-layer-2)}
+    @container gitpage (max-width:820px){
+      .acgit .gscHeroInner{grid-template-columns:minmax(0,1fr);gap:12px;padding-top:17px;padding-bottom:14px}
+      .acgit .gscBody{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:16px}
+      .acgit .gscSide{position:static}
+      .acgit .gscNav{flex-direction:row;overflow-x:auto;padding:6px;gap:4px;border-radius:13px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+      .acgit .gscNav button.gscNavItem{width:auto;flex:0 0 auto;white-space:nowrap;padding:7px 11px;overflow-wrap:normal}
+      .acgit .gscSideHint{display:none}
+    }
+    @container gitpage (max-width:560px){
+      .acgit .gscHeroInner{padding-left:16px;padding-right:16px}
+      .acgit .gscNotices{padding-left:16px;padding-right:16px}
+      .acgit .gscBody{padding-left:16px;padding-right:16px;padding-bottom:36px}
+      .acgit .gscHero h1{font-size:19px}
+      .acgit .gscMain{gap:18px}
+      .acgit .gscCatBody>section{padding:13px}
+      .acgit .gscCatBody>section.gscPrefSection{padding:2px 13px 4px}
+    }
+    @media (prefers-reduced-motion: reduce){.acgit.gsc *{transition:none!important}}
+  `
+  const prefSource=preferences&&typeof preferences==='object'?preferences:{items:[],defaults:{}}
+  const prefItems=(()=>{
+    if(!Array.isArray(prefSource.items))return []
+    const seen=new Set()
+    return prefSource.items.filter(item=>{
+      if(!item||typeof item!=='object'||typeof item.key!=='string'||!item.key||typeof item.group!=='string'||!item.group||seen.has(item.key))return false
+      seen.add(item.key)
+      return true
+    })
+  })()
+  const prefDefaults=prefSource.defaults&&typeof prefSource.defaults==='object'&&!Array.isArray(prefSource.defaults)?prefSource.defaults:{}
+  const usePreferenceValues=typeof prefSource.useValues==='function'?()=>prefSource.useValues():()=>prefDefaults
+  const categoryDefs=[
+    {id:'basic',labelKey:'categoryBasic',descKey:'categoryBasicDesc'},
+    {id:'accounts',labelKey:'categoryAccounts',descKey:'categoryAccountsDesc'},
+    {id:'environment',labelKey:'categoryEnvironment',descKey:'categoryEnvironmentDesc'},
+    {id:'display',labelKey:'categoryDisplay',descKey:'categoryDisplayDesc'},
+    {id:'refresh',labelKey:'categoryRefresh',descKey:'categoryRefreshDesc'},
+    {id:'git',labelKey:'categoryGit',descKey:'categoryGitDesc'},
+    {id:'ai',labelKey:'categoryAi',descKey:'categoryAiDesc'},
+  ]
+  const knownGroups=categoryDefs.map(category=>category.id)
+  const extraGroups=[...new Set(prefItems.map(item=>item.group).filter(group=>!knownGroups.includes(group)))]
+  const allCategories=[...categoryDefs,...extraGroups.map(id=>({id,labelKey:'',descKey:''}))]
 
   function GeneralSettings({ctx,baseCss=''}){
     const t=ctx.locale.bind('branchlightGit')
+    let activeLocale='zh'
+    try{activeLocale=ctx.locale.getLocale()?.active||'zh'}catch{}
+    const langIndex=String(activeLocale).toLowerCase().startsWith('en')?1:0
     const signature=readJSON(globalSignatureKey,{name:'',email:''})
-    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null})
+    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null,category:'all',search:'',confirmReset:''})
+    const storedPreferences=usePreferenceValues()
+    const stored=storedPreferences&&typeof storedPreferences==='object'&&!Array.isArray(storedPreferences)?storedPreferences:{}
+    const preferenceValues={...prefDefaults,...stored}
     const task=async fn=>{
       if(state.busy)return
       set({busy:true,error:'',notice:''})
@@ -124,8 +290,15 @@ export function createSettings(R, accounts) {
       if(activeProfile!==state.activeProfile)writeJSON(globalDefaultKey,'')
       set({profiles,activeProfile})
     }
-    const login=()=>task(async()=>{await call({action:'githubLogin'});await reload()})
-    const logout=account=>task(async()=>{await call({action:'githubLogout',value:account});await reload()})
+    const reloadAccounts=async()=>{
+      const github=await call({action:'githubAccounts'})
+      const {profiles}=readLocalAccounts()
+      set({profiles,accounts:github.accounts||[],available:github.available,activeProfile:readJSON(globalDefaultKey,'')})
+    }
+    const login=()=>task(async()=>{await call({action:'githubLogin'});await reloadAccounts()})
+    const logout=account=>task(async()=>{await call({action:'githubLogout',value:account});await reloadAccounts()})
+    const refreshAccounts=()=>task(async()=>{await reloadAccounts();set({notice:t('accountsRefreshed')})})
+    const openCredentialManager=()=>task(async()=>{await call({action:'credentialManager'});set({notice:t('credentialManagerOpened')})})
     const btn=(text,onClick,disabled=false,cls='')=>h('button',{type:'button',disabled:state.busy||disabled,onClick,className:cls},text)
     const field=(key,label)=>h('input',{value:state[key],placeholder:t(label),'aria-label':t(label),disabled:state.busy,onChange:event=>set({[key]:event.target.value,error:'',notice:''})})
     const defaults=state.profiles.map(profile=>h('div',{key:profile.id,className:'accountCard'},
@@ -137,43 +310,239 @@ export function createSettings(R, accounts) {
       h('div',{className:'sub'},profile.email),
       h('div',{className:'row'},btn(profile.id===state.activeProfile?t('defaultSet'):t('setDefault'),()=>chooseDefault(profile),false,profile.id===state.activeProfile?'active':''),btn(t('removeProfile'),()=>removeProfile(profile),false,'bad')),
     ))
-    return h('div',{className:'acgit',role:'region','aria-label':t('generalSettings')},h('style',null,baseCss+settingsCss),h('div',{className:'content'},
-      h('header',null,h('h1',null,t('generalSettings')),h('p',{className:'sub'},t('generalSubtitle'))),
-      state.error&&h('div',{className:'notice bad',role:'alert'},state.error),state.notice&&h('div',{className:'notice ok',role:'status'},state.notice),
-       h('section',null,
-         h('strong',null,t('defaultAccount')),
-        h('p',{className:'sub'},t('defaultHelp')),
-        !state.activeProfile&&h('p',{className:'sub'},t('noDefault')),
-         ...defaults,
-       ),
-       h('section',null,h('strong',null,t('defaultBranchName')),h('p',{className:'sub'},t('defaultBranchNameHelp')),
-         h('input',{value:state.defaultBranch,placeholder:t('defaultBranchNamePlaceholder'),'aria-label':t('defaultBranchName'),disabled:state.busy,onChange:e=>set({defaultBranch:e.target.value,error:'',notice:''})}),
-         btn(t('saveDefaultBranch'),saveDefaultBranch,!state.defaultBranch.trim(),'active')),
-       h('section',null,h('strong',null,t('globalSignature')),
-        field('signatureName','signatureName'),field('signatureEmail','signatureEmail'),
-        btn(t('saveSignature'),saveSignature,false,'active')),
-       h('section',null,h('strong',null,t('accountLoginMethods')),h('p',{className:'sub'},t('profileHelp')),
-        ...state.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
-          h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
-          btn(t('githubLogout'),()=>logout(account),false,'bad'))),
-        !state.available&&h('p',{className:'sub'},t('gcm')),
-        h('div',{className:'row'},btn(t('addGithub'),login,!state.available,'active'),btn(t('addPlatform'),()=>set({adding:!state.adding,error:'',notice:''}),false,state.adding?'active':''))),
-        state.adding&&h('section',null,h('strong',null,t('addProfile')),
-        h('div',{className:'row'},h('select',{value:state.provider,disabled:state.busy,'aria-label':t('profileProvider'),onChange:event=>{
-          const provider=event.target.value,previous=providerHosts[state.provider]||'',next=providerHosts[provider]||''
-          set({provider,host:!state.host||state.host===previous?next:state.host,error:'',notice:''})
-        }},...providers.map(provider=>h('option',{key:provider,value:provider},t(provider))))),
-        field('username','profileUsername'),field('email','profileEmail'),field('host','profileHost'),
-        h('input',{type:'password',value:state.token,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:state.busy,autoComplete:'new-password',onChange:event=>set({token:event.target.value,error:'',notice:''})}),
-        h('p',{className:'sub'},t('tokenHint')),
-         h('div',{className:'row'},btn(t('addProfile'),saveProfile,!state.username.trim()||!state.email.trim()||!state.host.trim(),'active'),btn(t('cancel'),()=>set({adding:false,username:'',email:'',token:'',error:'',notice:''})))),
-       h('section',null,h('div',{className:'row'},h('strong',{className:'grow'},t('environmentDiagnostics')),btn(t('runDiagnostics'),diagnose,false,'active')),
-         h('p',{className:'sub'},t('environmentDiagnosticsHelp')),
-         state.environment&&h('div',{className:'accountCard'},
-           h('div',{className:'row'},h('strong',null,t('gitVersion')),h('span',{className:state.environment.git.available?'ok':'bad'},state.environment.git.available?t('available'):t('unavailable')),h('code',null,state.environment.git.version||t('unknownVersion'))),
-           h('div',{className:'row'},h('strong',null,t('gcmVersion')),h('span',{className:state.environment.credentialManager.available?'ok':'bad'},state.environment.credentialManager.available?t('available'):t('unavailable')),h('code',null,state.environment.credentialManager.version||t('unknownVersion'))),
-           h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
-     ))
+
+    const pick=pair=>Array.isArray(pair)?(pair[langIndex]||pair[0]||pair[1]||''):(typeof pair==='string'?pair:'')
+    const localizedLabel=key=>Array.isArray(labels[key])?labels[key].join(' '):''
+    const haystackForKeys=keys=>keys.map(key=>key+' '+localizedLabel(key)+' '+String(t(key)||'')).join(' ').toLowerCase()
+    const preferenceHaystack=item=>{
+      const parts=[item.key,item.group]
+      if(Array.isArray(item.label))parts.push(...item.label.filter(value=>typeof value==='string'))
+      else if(typeof item.label==='string')parts.push(item.label)
+      if(Array.isArray(item.help))parts.push(...item.help.filter(value=>typeof value==='string'))
+      else if(typeof item.help==='string')parts.push(item.help)
+      if(Array.isArray(item.options))for(const option of item.options){if(!Array.isArray(option))continue;if(typeof option[1]==='string')parts.push(option[1]);if(typeof option[2]==='string')parts.push(option[2])}
+      return parts.join(' ').toLowerCase()
+    }
+    const categoryHaystack=category=>[category.id,category.labelKey,category.descKey,localizedLabel(category.labelKey),localizedLabel(category.descKey),category.labelKey?t(category.labelKey):'',category.descKey?t(category.descKey):''].join(' ').toLowerCase()
+    const optionLabel=option=>{
+      if(!Array.isArray(option))return String(option)
+      const zh=option[1],en=option[2]
+      return (langIndex===1?en:zh)||zh||en||String(option[0])
+    }
+    const savePreference=(key,value)=>{
+      if(typeof prefSource.save!=='function'){set({error:t('preferencesUnavailable'),notice:''});return}
+      try{
+        const result=prefSource.save({[key]:value})
+        if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:''}))
+        if(state.error||state.notice||state.confirmReset)set({error:'',notice:'',confirmReset:''})
+      }catch(error){set({error:error?.message||String(error),notice:''})}
+    }
+    const resetCategoryPreferences=group=>{
+      if(typeof prefSource.reset!=='function'){set({error:t('preferencesUnavailable'),notice:'',confirmReset:''});return}
+      try{
+        const result=prefSource.reset(group)
+        if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:'',confirmReset:''}))
+        set({error:'',notice:t('preferencesReset'),confirmReset:''})
+      }catch(error){set({error:error?.message||String(error),notice:'',confirmReset:''})}
+    }
+    const resetNeedsConfirm=group=>prefItems.some(item=>item.group===group&&item.maxLength)
+    const requestReset=group=>{
+      if(resetNeedsConfirm(group))set({confirmReset:state.confirmReset===group?'':group,error:'',notice:''})
+      else resetCategoryPreferences(group)
+    }
+    const renderPreferenceRow=item=>{
+      const labelText=pick(item.label)||item.key
+      const helpText=pick(item.help)
+      const storedValue=preferenceValues[item.key]
+      const value=storedValue!==undefined?storedValue:item.defaultValue
+      if(item.key==='tabLayout')return h('div',{key:item.key,className:'gscPref',role:'group','aria-label':labelText,'data-preference':item.key},
+        h('strong',{className:'gscPrefLabel'},labelText),h('p',{className:'gscPrefHelp'},helpText),
+        value.map((entry,i)=>{
+          const id=entry.replace(/^-/,'')
+          const name=prefSource.tabs.find(tab=>tab[0]===id)[langIndex+1]
+          const move=delta=>{
+            const next=[...value];next.splice(i,1);next.splice(i+delta,0,entry)
+            savePreference(item.key,next)
+          }
+          return h('div',{key:id,className:'gscTab'},
+            h('label',null,h('input',{type:'checkbox','data-tab-visible':id,checked:id===entry,disabled:id==='status',onChange:e=>savePreference(item.key,value.map(v=>v===entry?(e.target.checked?id:'-'+id):v))}),name),
+            ...[-1,1].map(delta=>h('button',{key:delta,type:'button','aria-label':t(delta<0?'tabUp':'tabDown')+' · '+name,disabled:!value[i+delta],onClick:()=>move(delta)},delta<0?'↑':'↓')))
+        }))
+      const domId='branchlight-pref-'+String(item.key).replace(/[^A-Za-z0-9_-]/g,'-')
+      const hasOptions=Array.isArray(item.options)&&item.options.length>0
+      const isSwitch=!hasOptions&&(typeof value==='boolean'||typeof item.defaultValue==='boolean')
+      let control=null
+      let hint=null
+      if(hasOptions){
+        const current=value===undefined||value===null?'':String(value)
+        control=h('select',{id:domId,className:'gscSelect','data-preference':item.key,'aria-label':labelText,value:current,onChange:event=>{
+          const rawValue=event.target.value
+          const match=item.options.find(option=>Array.isArray(option)&&String(option[0])===rawValue)
+          savePreference(item.key,match?match[0]:rawValue)
+        }},...item.options.map((option,index)=>h('option',{key:item.key+':option:'+index,value:String(Array.isArray(option)?option[0]:option)},optionLabel(option))))
+      }else if(isSwitch){
+        const checked=value===true
+        control=h('label',{className:'gscSwitch'},
+          h('input',{type:'checkbox',role:'switch',id:domId,'data-preference':item.key,'aria-label':labelText,checked,onChange:event=>savePreference(item.key,event.target.checked)}),
+          h('span',{className:'gscSwitchTrack','aria-hidden':'true'},h('span',{className:'gscSwitchThumb'})),
+          h('span',{className:'gscSwitchText'},checked?t('enabled'):t('disabled'))
+        )
+      }else{
+        const text=value===undefined||value===null?'':String(value)
+        const attrs={id:domId,className:'gscTextarea','data-preference':item.key,'aria-label':labelText,value:text,rows:3,spellCheck:false,onChange:event=>savePreference(item.key,event.target.value)}
+        if(Number.isFinite(item.maxLength)&&item.maxLength>0)attrs.maxLength=item.maxLength
+        control=h('textarea',attrs)
+        hint=h('p',{className:'gscSecretHint'},t('secretHint'))
+      }
+      if(isSwitch){
+        return h('div',{key:'pref:'+item.key,className:'gscPref gscPrefSwitch','data-preference-row':item.key},
+          h('div',{className:'gscPrefHead'},
+            h('div',{className:'gscPrefText'},
+              h('label',{htmlFor:domId,className:'gscPrefLabel'},labelText),
+              helpText&&h('p',{className:'gscPrefHelp'},helpText)),
+            control),
+          hint)
+      }
+      return h('div',{key:'pref:'+item.key,className:'gscPref','data-preference-row':item.key},
+        h('div',{className:'gscPrefHead'},h('label',{htmlFor:domId,className:'gscPrefLabel'},labelText)),
+        helpText&&h('p',{className:'gscPrefHelp'},helpText),
+        control,hint)
+    }
+
+    const renderDefaultAccount=()=>h('section',{key:'section:defaultAccount','data-section':'defaultAccount'},
+      h('strong',null,t('defaultAccount')),
+      h('p',{className:'sub'},t('defaultHelp')),
+      !state.activeProfile&&h('p',{className:'sub'},t('noDefault')),
+      ...defaults)
+    const renderDefaultBranch=()=>h('section',{key:'section:defaultBranch','data-section':'defaultBranch'},
+      h('strong',null,t('defaultBranchName')),
+      h('p',{className:'sub'},t('defaultBranchNameHelp')),
+      h('input',{value:state.defaultBranch,placeholder:t('defaultBranchNamePlaceholder'),'aria-label':t('defaultBranchName'),disabled:state.busy,onChange:e=>set({defaultBranch:e.target.value,error:'',notice:''})}),
+      btn(t('saveDefaultBranch'),saveDefaultBranch,!state.defaultBranch.trim(),'active'))
+    const renderSignature=()=>h('section',{key:'section:signature','data-section':'signature'},
+      h('strong',null,t('globalSignature')),
+      field('signatureName','signatureName'),field('signatureEmail','signatureEmail'),
+      btn(t('saveSignature'),saveSignature,false,'active'))
+    const renderLoginMethods=()=>h('section',{key:'section:login','data-section':'login'},
+      h('div',{className:'row'},
+        h('strong',{className:'grow'},t('accountLoginMethods')),
+        h('button',{type:'button',className:'gscGhost',disabled:state.busy,'data-account-action':'refresh',onClick:refreshAccounts},t('refreshAccounts')),
+        h('button',{type:'button',className:'gscGhost',disabled:state.busy,'data-account-action':'credentialManager',onClick:openCredentialManager},t('credentialManager'))),
+      h('p',{className:'sub'},t('profileHelp')),
+      ...state.accounts.map(account=>h('div',{key:'github:'+account,className:'accountCard'},
+        h('div',{className:'row'},h('strong',null,account),h('span',{className:'accent'},t('systemGithub')),h('span',{className:'ok'},'✓ '+t('githubConnected'))),
+        btn(t('githubLogout'),()=>logout(account),false,'bad'))),
+      !state.available&&h('p',{className:'sub'},t('gcm')),
+      h('div',{className:'row'},btn(t('addGithub'),login,!state.available,'active'),btn(t('addPlatform'),()=>set({adding:!state.adding,error:'',notice:''}),false,state.adding?'active':'')))
+    const renderAddProfile=()=>h('section',{key:'section:addProfile','data-section':'addProfile'},
+      h('strong',null,t('addProfile')),
+      h('div',{className:'row'},h('select',{value:state.provider,disabled:state.busy,'aria-label':t('profileProvider'),onChange:event=>{
+        const provider=event.target.value,previous=providerHosts[state.provider]||'',next=providerHosts[provider]||''
+        set({provider,host:!state.host||state.host===previous?next:state.host,error:'',notice:''})
+      }},...providers.map(provider=>h('option',{key:provider,value:provider},t(provider))))),
+      field('username','profileUsername'),field('email','profileEmail'),field('host','profileHost'),
+      h('input',{type:'password',value:state.token,placeholder:t('profileToken'),'aria-label':t('profileToken'),disabled:state.busy,autoComplete:'new-password',onChange:event=>set({token:event.target.value,error:'',notice:''})}),
+      h('p',{className:'sub'},t('tokenHint')),
+      h('div',{className:'row'},btn(t('addProfile'),saveProfile,!state.username.trim()||!state.email.trim()||!state.host.trim(),'active'),btn(t('cancel'),()=>set({adding:false,username:'',email:'',token:'',error:'',notice:''}))))
+    const renderEnvironment=()=>h('section',{key:'section:diagnostics','data-section':'diagnostics'},
+      h('div',{className:'row'},h('strong',{className:'grow'},t('environmentDiagnostics')),btn(t('runDiagnostics'),diagnose,false,'active')),
+      h('p',{className:'sub'},t('environmentDiagnosticsHelp')),
+      state.environment&&h('div',{className:'accountCard'},
+        h('div',{className:'row'},h('strong',null,t('gitVersion')),h('span',{className:state.environment.git.available?'ok':'bad'},state.environment.git.available?t('available'):t('unavailable')),h('code',null,state.environment.git.version||t('unknownVersion'))),
+        h('div',{className:'row'},h('strong',null,t('gcmVersion')),h('span',{className:state.environment.credentialManager.available?'ok':'bad'},state.environment.credentialManager.available?t('available'):t('unavailable')),h('code',null,state.environment.credentialManager.version||t('unknownVersion'))),
+        h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
+    const sectionDefs={
+      basic:[
+        {id:'defaultBranch',labels:['defaultBranchName','defaultBranchNameHelp','defaultBranchNamePlaceholder','saveDefaultBranch','defaultBranchSaved'],render:renderDefaultBranch},
+        {id:'signature',labels:['globalSignature','signatureName','signatureEmail','saveSignature','signatureSaved','signatureRequired'],render:renderSignature},
+      ],
+      accounts:[
+        {id:'defaultAccount',labels:['defaultAccount','defaultHelp','setDefault','defaultSet','noDefault','removeProfile','profileAdded','accountCard'],render:renderDefaultAccount},
+        {id:'login',labels:['accountLoginMethods','profileHelp','systemGithub','githubConnected','githubLogout','githubLogin','addGithub','addPlatform','gcm','refreshAccounts','accountsRefreshed','credentialManager','credentialManagerOpened','authHint','github'],render:renderLoginMethods},
+        {id:'addProfile',labels:['addProfile','profileProvider','profileUsername','profileEmail','profileHost','profileToken','tokenHint','profileInvalid','cancel',...providers],when:()=>state.adding,render:renderAddProfile},
+      ],
+      environment:[
+        {id:'diagnostics',labels:['environmentDiagnostics','environmentDiagnosticsHelp','runDiagnostics','gitVersion','gcmVersion','available','unavailable','unknownVersion','platform'],render:renderEnvironment},
+      ],
+    }
+
+    const query=state.search.trim().toLowerCase()
+    const activeCategory=state.category==='all'||allCategories.some(category=>category.id===state.category)?state.category:'all'
+    let totalMatches=0
+    const categoryNodes=[]
+    for(const category of allCategories){
+      const sections=sectionDefs[category.id]||[]
+      const categoryPrefs=prefItems.filter(item=>item.group===category.id)
+      let shownSections=[]
+      let shownPrefs=[]
+      if(query){
+        const categoryMatches=categoryHaystack(category).includes(query)
+        if(categoryMatches){
+          shownSections=sections.filter(section=>!section.when||section.when())
+          shownPrefs=categoryPrefs
+        }else{
+          shownSections=sections.filter(section=>haystackForKeys(section.labels).includes(query))
+          shownPrefs=categoryPrefs.filter(item=>preferenceHaystack(item).includes(query))
+          if(shownSections.length===0&&shownPrefs.length===0)continue
+        }
+        totalMatches+=shownSections.length+shownPrefs.length
+        if(shownSections.length===0&&shownPrefs.length===0)totalMatches+=1
+      }else{
+        if(activeCategory!=='all'&&activeCategory!==category.id)continue
+        shownSections=sections.filter(section=>!section.when||section.when())
+        shownPrefs=categoryPrefs
+      }
+      const hasContent=shownSections.length>0||shownPrefs.length>0
+      categoryNodes.push(h('div',{key:'category:'+category.id,className:'gscCategory','data-category':category.id},
+        h('div',{className:'gscCatHead'},
+          h('div',{className:'gscCatTitle'},
+            h('h2',null,category.labelKey?t(category.labelKey):category.id),
+            category.descKey&&h('p',null,t(category.descKey))),
+          !query&&categoryPrefs.length>0&&h('button',{type:'button',className:'gscReset','data-settings-reset':category.id,onClick:()=>requestReset(category.id)},t('resetPreferences'))),
+        !query&&state.confirmReset===category.id&&h('div',{className:'gscConfirm',role:'group','aria-label':t('resetConfirmLabel'),'data-settings-confirm':category.id},
+          h('p',{className:'gscConfirmText'},t('resetConfirm')),
+          h('div',{className:'gscConfirmActions'},
+            h('button',{type:'button',className:'gscConfirmOk','data-settings-reset-confirm':category.id,onClick:()=>resetCategoryPreferences(category.id)},t('resetConfirmAction')),
+            h('button',{type:'button','data-settings-reset-cancel':category.id,onClick:()=>set({confirmReset:''})},t('cancel')))),
+        h('div',{className:'gscCatBody'},
+          ...shownSections.map(section=>section.render()),
+          shownPrefs.length>0&&h('section',{key:'prefs:'+category.id,className:'gscPrefSection','data-preference-group':category.id},
+            h('div',{className:'gscPrefSectionHead'},h('strong',null,t('preferencesTitle')),h('span',{className:'sub'},t('preferencesHint'))),
+            ...shownPrefs.map(renderPreferenceRow)),
+          !hasContent&&h('div',{className:'gscEmpty'},t('noPreferences')))))
+    }
+    const selectCategory=id=>set({category:id,search:'',error:'',notice:'',confirmReset:''})
+    const navIcon=id=>h('svg',{className:'gscNavIcon',viewBox:'0 0 24 24',width:15,height:15,fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':'true',focusable:'false'},
+      ...(NAV_ICONS[id]||NAV_ICONS.all).map((d,index)=>h('path',{key:id+':path:'+index,d})))
+    const navButton=(id,text)=>h('button',{key:'nav:'+id,type:'button',className:'gscNavItem','data-settings-category':id,'aria-current':activeCategory===id?'page':undefined,onClick:()=>selectCategory(id)},
+      navIcon(id),h('span',{className:'gscNavText'},text))
+    const searchIcon=h('svg',{className:'gscSearchIcon',viewBox:'0 0 24 24',width:15,height:15,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round','aria-hidden':'true',focusable:'false'},
+      h('path',{d:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z'}),h('path',{d:'M16.5 16.5L21 21'}))
+    return h('div',{className:'acgit gsc',role:'region','aria-label':t('generalSettings')},
+      h('style',null,baseCss+settingsCss),
+      h('header',{className:'gscHero'},
+        h('div',{className:'gscHeroInner'},
+          h('div',{className:'gscHeroText'},
+            h('span',{className:'gscEyebrow'},t('settingsEyebrow')),
+            h('h1',null,t('generalSettings')),
+            h('p',{className:'sub'},t('generalSubtitle'))),
+          h('div',{className:'gscSearch'},
+            searchIcon,
+            h('input',{className:'gscSearchInput',type:'search','data-settings-search':'true',value:state.search,placeholder:t('settingsSearch'),'aria-label':t('settingsSearchLabel'),autoComplete:'off',spellCheck:false,onChange:event=>set({search:event.target.value,category:'all',error:'',notice:'',confirmReset:''})}),
+            state.search&&h('button',{type:'button',className:'gscSearchClear','aria-label':t('clearSearch'),title:t('clearSearch'),onClick:()=>set({search:'',confirmReset:''})},'×')))),
+      (state.error||state.notice)&&h('div',{className:'gscNotices'},
+        state.error&&h('div',{className:'notice bad',role:'alert'},state.error),
+        state.notice&&h('div',{className:'notice ok',role:'status'},state.notice)),
+      h('div',{className:'gscBody'},
+        h('aside',{className:'gscSide'},
+          h('nav',{className:'gscNav','aria-label':t('settingsCategories')},
+            navButton('all',t('categoryAll')),
+            ...allCategories.map(category=>navButton(category.id,category.labelKey?t(category.labelKey):category.id))),
+          prefItems.length>0&&h('p',{className:'gscSideHint'},t('autoSavedHint'))),
+        h('main',{className:'gscMain'},
+          query&&totalMatches>0&&h('div',{className:'gscSearchMeta',role:'status'},t('searchResults',{count:totalMatches})),
+          ...categoryNodes,
+          categoryNodes.length===0&&h('div',{className:'gscNoResults'},t('noSearchResults')))))
   }
 
   function register(ctx,id,GitIcon,baseCss){
