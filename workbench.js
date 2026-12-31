@@ -134,11 +134,21 @@ export function createWorkbench(R,accounts,settings,preferences){
       wtReload:['刷新工作树','Refresh worktrees'],wtNone:['当前仓库还没有其他工作树。','This repository has no worktrees yet.'],
       wtCurrent:['当前仓库','Current'],wtBound:['已绑定 {count} 个会话','{count} session(s) bound'],wtLocked:['已锁定','Locked'],wtMissing:['目录缺失','Missing'],wtDirty:['有未提交改动','Uncommitted changes'],wtPartial:['占用统计不完整','Size scan incomplete'],wtDetached:['分离 HEAD','Detached HEAD'],wtAhead:['领先主树 {count} 个提交','{count} commit(s) ahead of main tree'],
       wtCreateTitle:['新建工作树','New worktree'],wtName:['新分支名','New branch name'],wtNamePlaceholder:['例如 feature-login','e.g. feature-login'],
+      wtPrefix:['名称前缀','Name prefix'],wtFinalName:['最终分支名','Final branch name'],
+      wtPrefixInvalid:['名称前缀格式不正确：需以小写字母开头，仅含小写字母、数字和短横线。请到通用设置中修改或清空前缀。','Invalid name prefix: start with a lowercase letter and use only lowercase letters, digits and hyphens. Edit or clear it in Settings.'],
+      wtDirInvalid:['默认工作树存放目录无效：需为绝对路径，且不能是根目录。当前不会使用该目录，也无法创建新工作树。请到通用设置中修改或清空。','The default worktree directory is invalid: use an absolute path that is not a root directory. It will not be used and new worktrees cannot be created until you fix or clear it in Settings.'],
+      wtDirMissingParent:['工作树存放目录的父目录必须已存在且为普通目录，请检查或修改默认目录。','The parent of the worktree directory must already exist and be a regular directory. Check or change the default directory.'],
+      wtDirSymlink:['工作树存放目录及其父目录不能是符号链接，实际路径必须与请求路径一致。','The worktree directory and its parent cannot be symbolic links, and the resolved path must match the requested path.'],
+      wtDirOverlap:['工作树存放目录不能等于或位于主工作树或已登记的工作树内。','The worktree directory cannot be the same as or inside the main tree or another registered worktree.'],
+      wtDirUnavailable:['工作树存放目录不可用：必须是普通目录且不能是符号链接。','The worktree directory is unavailable: it must be a regular directory and not a symbolic link.'],
+      wtDirCreateFailed:['无法创建工作树存放目录，请检查父目录是否存在及写入权限。','Could not create the worktree directory. Check that its parent exists and is writable.'],
       wtNameRule:['分支名需以小写字母开头，仅含小写字母、数字和短横线，最长 48 个字符。','Start with a lowercase letter; use only lowercase letters, digits and hyphens, up to 48 characters.'],
       wtNameInvalid:['分支名格式不正确：需以小写字母开头，仅含小写字母、数字和短横线，且不超过 48 个字符。','Invalid branch name: start with a lowercase letter, use only lowercase letters, digits and hyphens, and keep it within 48 characters.'],
       wtCreatePath:['将创建到 ','Will be created at '],
       wtCreateHint:['基于当前 HEAD 创建新分支和新工作树，不会切换当前工作树或分支。','Creates a new branch and worktree from the current HEAD without switching the current worktree or branch.'],
       wtCreate:['创建工作树','Create worktree'],wtCreateDone:['工作树已创建','Worktree created'],
+      wtPromptTitle:['工作树已创建','Worktree created'],wtPromptSwitch:['已创建 {branch}，现在切换过去吗？','Created {branch}. Switch to it now?'],wtPromptAction:['切换到该工作树','Switch to that worktree'],wtPromptDismiss:['暂不需要','Not now'],
+      wtSizeOver:['达到空间预警阈值','At size warning threshold'],wtSizeSummary:['{count} 个工作树达到空间预警阈值','{count} worktree(s) at size warning threshold'],
       wtSwitch:['切换到此工作树','Switch to this worktree'],wtSwitchDone:['已切换工作树','Switched worktree'],
       wtSwitchHint:['切换后当前会话的目录会改为目标工作树的根目录（即使此前是从父工作区中选中的子仓库），并回到状态页重新加载仓库信息。仅在本会话空闲时可用；已有进程不会被终止。','After switching, this session’s directory becomes the target worktree root (even if a sub-repository was previously selected from a parent workspace), and the workbench reloads on Status. Available only while this session is idle; running processes are left untouched.'],
       wtSwitchIdle:['当前会话正在处理中或等待交互，请完成后再切换工作树。','This session is busy or waiting for an interaction. Finish it before switching worktrees.'],
@@ -151,6 +161,13 @@ export function createWorkbench(R,accounts,settings,preferences){
       wtBlocked:['当前不可用：','Unavailable: '],wtFullRequired:['当前权限只能查看工作树列表，无法执行此操作。','The current permission only allows viewing worktrees.']
     }
     const wtMessages=new Map(Object.keys(labels).filter(key=>key.startsWith('wtReason')).map(key=>[labels[key][0],key]))
+    const wtDirectoryMessages=new Map([
+      ['工作树存放目录必须是绝对路径。','wtDirInvalid'],['工作树存放目录不能是根目录。','wtDirInvalid'],['工作树存放目录无效。','wtDirInvalid'],
+      ['工作树存放目录的父目录必须存在且为普通目录。','wtDirMissingParent'],['工作树存放目录的父目录不能是符号链接，且实际路径必须与请求路径一致。','wtDirSymlink'],
+      ['工作树存放目录不能等于或位于主工作树或已登记的工作树内。','wtDirOverlap'],
+      ['工作树专属目录不可用。','wtDirUnavailable'],['工作树专属目录不可用：必须是普通目录且不能是符号链接。','wtDirUnavailable'],['工作树专属目录不可用：实际路径必须与请求路径一致。','wtDirUnavailable'],
+      ['无法创建工作树专属目录。','wtDirCreateFailed'],
+    ])
     // Match the owning scrollport, not the slot wrappers or the number of docks.
     const gitViewCss = `
       [data-conversation-scroll]:has([data-branchlight-git-view]) > [data-composer-seat]:not(:has([data-approval-key],[data-plan-review-key],[data-question-key],[data-cua-first-use])){display:none!important}
@@ -238,6 +255,7 @@ export function createWorkbench(R,accounts,settings,preferences){
       .acgit .meta code,.acgit .ref{padding:1px 8px;border-radius:6px;background:color-mix(in srgb,var(--ink) 13%,transparent);color:color-mix(in srgb,var(--ink) 70%,var(--dsw-alias-label-primary));font-size:12px}
       .acgit .ref{display:inline-flex;align-items:center;gap:5px;font-weight:500;max-width:100%;overflow-wrap:anywhere}.acgit .ref svg{flex:none}.acgit .ref.current{background:color-mix(in srgb,var(--ink) 23%,transparent);color:var(--dsw-alias-label-primary)}
       .acgit .logFoot{text-align:center;margin:20px 0;color:var(--dsw-alias-label-secondary);font-size:13px}.acgit .plain .entry{padding:9px 10px}
+      .acgit .wtPrefixBadge{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--soft);font:12px/1.6 monospace;overflow-wrap:anywhere}.acgit .wtSizeOver{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line));font-weight:600}.acgit .wtSizeAlert{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid color-mix(in srgb,var(--bad) 55%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);font-size:12px;font-weight:600}.acgit .wtPrompt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.acgit .wtPrompt .grow{flex:1;min-width:160px}
       @container gitpage (max-width:520px){.acgit .lane{margin-right:4px}.acgit .subject{font-size:14px}.acgit .entry{column-gap:3px;padding-right:4px}.acgit .meta{gap:4px 7px}.acgit .logTools{gap:6px}}
     `
     // Each occupied lane identifies the next ancestor expected in that column.
@@ -291,9 +309,22 @@ export function createWorkbench(R,accounts,settings,preferences){
       if(remotes.includes('origin'))return 'origin'
       return remotes[0]||''
     }
-    function prBaseOptions(overview,current,preferred){
+    function prPreferredRemote(data,pref){
+      const remotes=data?.remotes||[]
+      if(pref==='origin'&&remotes.includes('origin'))return 'origin'
+      if(pref==='upstream'&&data?.upstream){
+        const match=[...remotes].sort((a,b)=>b.length-a.length).find(name=>data.upstream.startsWith(name+'/'))
+        if(match)return match
+      }
+      return ''
+    }
+    function prDefaultRemote(data,prefs){
+      return prPreferredRemote(data,prefs?.prRemote)||prRemoteFor(data,'')
+    }
+    function prBaseOptions(overview,current,preferred,custom){
       const bases=[...new Set([...(overview?.baseBranches||[]),overview?.defaultBranch].filter(Boolean))].filter(name=>name!==current)
-      const base=preferred&&bases.includes(preferred)?preferred:(overview?.defaultBranch&&bases.includes(overview.defaultBranch)?overview.defaultBranch:bases[0]||'')
+      const customName=typeof custom==='string'?custom.trim():''
+      const base=customName&&bases.includes(customName)?customName:preferred&&preferred!=='auto'&&bases.includes(preferred)?preferred:(overview?.defaultBranch&&bases.includes(overview.defaultBranch)?overview.defaultBranch:bases[0]||'')
       return {bases,base}
     }
     const ink=lane=>['#5278df','#39a572','#be79dd','#da8741','#199fae','#d45c85'][lane%6]
@@ -599,7 +630,7 @@ export function createWorkbench(R,accounts,settings,preferences){
         }catch{}
         return prefs.tabLayout.includes(prefs.startTab)?prefs.startTab:'status'
       }
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:prefs.includeUntracked,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:''}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:prefs.includeUntracked,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prModeManual:null,prRemoteManual:null,prBaseManual:null,prDraftManual:null,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:'',wtPrompt:null}
       const [s,set]=R.useReducer((a,b)=>{
         const next={...a,...b}
         if(b.data && (b.data.root!==a.data?.root||!b.data[next.group]?.length))next.group=''
@@ -622,6 +653,21 @@ export function createWorkbench(R,accounts,settings,preferences){
       },[s.tab,s.commit?.hash])
       const data=s.data, busy=s.busy
       const changed=data && !data.empty && ['modified','staged','conflict','untracked'].some(k=>data[k].length)
+      // PR defaults come from preferences; manual choices are remembered per
+      // preference value so changing a preference resets the choice to the new default.
+      const prBasePrefKey=prefs.prBase+'\u0000'+prefs.prBaseCustom
+      const prModeNow=s.prModeManual&&s.prModeManual.pref===prefs.prScope?s.prModeManual.value:prefs.prScope
+      const prDraftNow=s.prDraftManual&&s.prDraftManual.pref===prefs.prCreationMode?s.prDraftManual.value:prefs.prCreationMode==='draft'
+      const prRemoteNow=target=>s.prRemoteManual&&s.prRemoteManual.pref===prefs.prRemote&&(target?.remotes||[]).includes(s.prRemoteManual.name)?s.prRemoteManual.name:prDefaultRemote(target,prefs)
+      const prBaseNow=(overview,current)=>{
+        const options=prBaseOptions(overview,current,prefs.prBase,prefs.prBaseCustom)
+        return s.prBaseManual&&s.prBaseManual.pref===prBasePrefKey&&options.bases.includes(s.prBaseManual.value)?s.prBaseManual.value:options.base
+      }
+      const wtDirRaw=typeof prefs.wtDefaultDir==='string'?prefs.wtDefaultDir.trim():''
+      const wtDirValid=!wtDirRaw||(/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(wtDirRaw)&&!/^(?:[A-Za-z]:[\\/]?|\/|\\\\[^\\/]+\\[^\\/]+[\\/]?)$/.test(wtDirRaw))
+      const wtDirectory=()=>wtDirValid&&wtDirRaw?{directory:wtDirRaw}:{}
+      const wtNamePrefix=typeof prefs.wtNamePrefix==='string'?prefs.wtNamePrefix.trim():''
+      const wtThresholdMb=Number(prefs.wtSizeWarningMb)||0
       const draftSource=()=>data&&!data.empty?(data.staged.length?{kind:'staged',files:data.staged}:prefs.draftSource!=='staged'&&data.modified.length?{kind:'unstaged',files:data.modified}:{kind:'none',files:[]}):{kind:'none',files:[]}
       const availableDraft=()=>draftSource().files.length>0
       const composer=R.useRef(null)
@@ -635,6 +681,46 @@ export function createWorkbench(R,accounts,settings,preferences){
       R.useEffect(()=>setSideBySide(prefs.diffView==='split'),[prefs.diffView])
       R.useEffect(()=>setAutoRefresh(prefs.workbenchRefresh),[prefs.workbenchRefresh])
       R.useEffect(()=>{if(prefs.rememberTab&&data&&!data.empty)try{localStorage.setItem(tabKey,s.tab)}catch{}},[tabKey,prefs.rememberTab,s.tab,data?.root])
+      const prPrefsSnapshot=[prefs.prScope,prefs.prCreationMode,prefs.prBase,prefs.prBaseCustom,prefs.prRemote].join('\u0000')
+      const prPrefsSeen=R.useRef({scope:prefs.prScope,creationMode:prefs.prCreationMode,base:prefs.prBase,baseCustom:prefs.prBaseCustom,remote:prefs.prRemote})
+      R.useEffect(()=>{
+        const seen=prPrefsSeen.current
+        const current={scope:prefs.prScope,creationMode:prefs.prCreationMode,base:prefs.prBase,baseCustom:prefs.prBaseCustom,remote:prefs.prRemote}
+        const changed=Object.keys(current).some(key=>seen[key]!==current[key])
+        if(!changed)return
+        const needsReload=s.tab==='pr'&&(seen.scope!==current.scope||seen.remote!==current.remote)
+        if(needsReload&&(!data?.root||s.ask||lock.current||s.busy))return
+        prPrefsSeen.current=current
+        const patch={}
+        if(seen.scope!==current.scope)patch.prModeManual=null
+        if(seen.remote!==current.remote)patch.prRemoteManual=null
+        if(seen.base!==current.base||seen.baseCustom!==current.baseCustom)patch.prBaseManual=null
+        if(seen.creationMode!==current.creationMode)patch.prDraftManual=null
+        if(Object.keys(patch).length)set(patch)
+        if(s.tab!=='pr'||!data?.root)return
+        const reset={}
+        if(seen.scope!==current.scope)reset.mode=true
+        if(seen.remote!==current.remote)reset.remote=true
+        if(reset.remote){
+          const oldManual=s.prRemoteManual&&s.prRemoteManual.pref===seen.remote&&(data.remotes||[]).includes(s.prRemoteManual.name)?s.prRemoteManual.name:''
+          const oldEffective=oldManual||prDefaultRemote(data,{...prefs,prRemote:seen.remote})
+          if(prDefaultRemote(data,prefs)!==oldEffective)reset.form=true
+        }
+        if(reset.mode||reset.remote)openPr({reset})
+      },[prPrefsSnapshot,s.tab,data?.root,s.ask,s.busy])
+      const wtListedDir=R.useRef('')
+      const wtDirNow=wtDirectory().directory||''
+      R.useEffect(()=>{
+        if(s.tab!=='worktrees'||!data||!s.wt||s.ask||lock.current||s.busy)return
+        if(wtListedDir.current===wtDirNow)return
+        // Mark the attempt before awaiting: a rejected directory must not
+        // retrigger on every busy false -> effect cycle.
+        wtListedDir.current=wtDirNow
+        task(async()=>{
+          const listed=await call({action:'wtList',...wtDirectory()})
+          set({wt:listed,wtScanned:false,wtPrompt:null})
+        })
+      },[prefs.wtDefaultDir,s.tab,s.ask,s.busy,s.wt,data?.root])
       const refreshLock=R.useRef(false)
       const layout=R.useMemo(()=>layoutGraph(s.tab==='history'?s.rows:[]),[s.tab,s.rows])
       const autoPaused=!!(s.ask||s.page||s.menu||s.commit||s.detail||s.aiDetail)
@@ -694,7 +780,7 @@ export function createWorkbench(R,accounts,settings,preferences){
         return r.value
       }
       function wtMessage(text){
-        const key=wtMessages.get(text)
+        const key=wtMessages.get(text)||wtDirectoryMessages.get(text)
         return key?t(key):text
       }
       async function selectHistoryCommit(hash){
@@ -724,13 +810,19 @@ export function createWorkbench(R,accounts,settings,preferences){
         commitRequest.current++
         const next=await call({action:'status'},repo,workspace)
         if(next.empty) tab='status'
-        if(repo!==s.repo||workspace!==s.workspace||next.root!==data?.root){positions.current={};set({...initial,filter:'',repos:s.repos})}
+        const workspaceChanged=repo!==s.repo||workspace!==s.workspace||next.root!==data?.root
+        if(workspaceChanged){positions.current={};set({...initial,filter:'',repos:s.repos})}
         if(data?.head!==next.head||data?.branch!==next.branch||next.merging&&s.amending)set({amending:false,msg:''})
         set({...closed,repo,workspace,data:next,tab,rows:[],more:false,wt:null,wtScanned:false})
         reportChangedCount(next,sessionId)
         writeRepo(sessionId,workspace,repo)
         if(tab==='branches')set({rows:await call({action:tab},repo,workspace)})
-        if(tab==='worktrees')set({wt:await call({action:'wtList'},repo,workspace)})
+        let listedWt=null
+        if(tab==='worktrees'){
+          listedWt=await call({action:'wtList',...wtDirectory()},repo,workspace)
+          wtListedDir.current=wtDirectory().directory||''
+          set({wt:listedWt,wtPrompt:null})
+        }
         if(tab==='history'){
           const page=await call({action:tab,mode:'graph',limit:prefs.historyLimit},repo,workspace)
           set({rows:page.rows,more:page.more})
@@ -749,14 +841,17 @@ export function createWorkbench(R,accounts,settings,preferences){
         }
         if(tab==='pr'){
           set({pr:null})
-          const remote=prRemoteFor(next,s.prRemote)
-          if(!remote){set({prRemote:''});return}
+          const entering=s.tab!=='pr'||workspaceChanged
+          if(entering)set({prModeManual:null,prRemoteManual:null,prBaseManual:null,prDraftManual:null})
+          const mode=entering?prefs.prScope:prModeNow
+          const remote=entering?prDefaultRemote(next,prefs):prRemoteNow(next)
+          if(!remote){set({prRemote:'',prMode:mode});return listedWt}
           const accounts=next.root?reloadLocalAccounts(next.root):null
           const username=accountForRemote(remote,accounts)?.username
-          const overview=await call({action:'prOverview',remote,mode:s.prMode||'branch',...(username?{username}:{})},repo,workspace)
-          const {base}=prBaseOptions(overview,next.branch,s.prBase)
-          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:s.prMode||'branch',prBase:base})
+          const overview=await call({action:'prOverview',remote,mode,...(username?{username}:{})},repo,workspace)
+          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:mode})
         }
+        return listedWt
       }
       const open=()=>task(async()=>{
         const {workspace,repos}=await call({action:'repositories'})
@@ -768,16 +863,21 @@ export function createWorkbench(R,accounts,settings,preferences){
       function openPr(next={}){
         return task(async()=>{
           if(!data?.root)return
-          const remote=next.remote??(s.prRemote||prRemoteFor(data,s.prRemote))
-          const mode=next.mode??s.prMode??'branch'
-          const remoteChanged=!!remote&&remote!==s.prRemote
-          set({pr:null,prRemote:remote,prMode:mode,prResult:null,prAnalysis:null,...(remoteChanged?{prTitleText:'',prBody:'',prDraft:false,prBase:''}:{})})
+          const reset=next.reset||{},resetMode=reset.mode===true,resetRemote=reset.remote===true,resetBase=reset.base===true,resetDraft=reset.draft===true
+          const currentRemote=prRemoteNow(data)
+          const mode=resetMode?prefs.prScope:next.mode??prModeNow
+          const remote=resetRemote?prDefaultRemote(data,prefs):next.remote??currentRemote
+          const remoteChanged=resetRemote?remote!==currentRemote:!!next.remote&&next.remote!==currentRemote
+          const modeManual=resetMode?null:next.mode?{value:next.mode,pref:prefs.prScope}:s.prModeManual
+          const remoteManual=resetRemote?null:next.remote?{name:next.remote,pref:prefs.prRemote}:s.prRemoteManual
+          const resetForm=remoteChanged||resetBase||resetDraft||reset.form===true
+          const clearForm=remoteChanged||reset.form===true||next.clearForm===true
+          set({pr:null,prRemote:remote,prMode:mode,prModeManual:modeManual,prRemoteManual:remoteManual,prResult:null,prAnalysis:null,...(resetForm?{prBaseManual:null,prDraftManual:null}:{}),...(clearForm?{prTitleText:'',prBody:''}:{})})
           if(!remote)return
           const accounts=reloadLocalAccounts(data.root)
           const username=accountForRemote(remote,accounts)?.username
           const overview=await call({action:'prOverview',remote,mode,...(username?{username}:{})})
-          const {base}=prBaseOptions(overview,data.branch,s.prBase)
-          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:mode,prBase:base})
+          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:mode})
         })
       }
       function reloadLocalAccounts(root){
@@ -846,11 +946,16 @@ export function createWorkbench(R,accounts,settings,preferences){
         const snapshot=request.snapshot
         if(!snapshot)throw Error(t('retry'))
         if(action==='wtSwitch'&&pendingInteraction)throw Error(t('wtSwitchIdle'))
-        const payload=action==='wtCreate'?{action,name:value,snapshot}:{action,value,snapshot}
+        const directory=typeof request.directory==='string'?request.directory.trim():''
+        const payload=action==='wtCreate'?{action,name:value,snapshot,...(directory?{directory}:{})}:{action,value,snapshot}
         let result
         try {result=await call(payload)} catch(error){
           positions.current.worktrees=0
-          try {set({wt:await call({action:'wtList'}),wtScanned:false})} catch {set({wt:null})}
+          try {
+            const listed=await call({action:'wtList',...wtDirectory()})
+            wtListedDir.current=wtDirectory().directory||''
+            set({wt:listed,wtScanned:false})
+          } catch {set({wt:null})}
           throw error
         }
         if(action==='wtSwitch'){
@@ -871,7 +976,11 @@ export function createWorkbench(R,accounts,settings,preferences){
         positions.current.worktrees=0
         set({notice:t(action==='wtCreate'?'wtCreateDone':action==='wtRemove'?'wtRemoveDone':'wtTransferDone')+' · '+(request.branch||value)})
         set(closed)
-        await refresh('worktrees',s.repo,s.workspace)
+        const listedWt=await refresh('worktrees',s.repo,s.workspace)
+        if(action==='wtCreate'&&prefs.wtPromptSwitch&&listedWt){
+          const created=listedWt.trees?.find(item=>item.branch===value)
+          if(created)set({wtPrompt:{branch:value,treeId:created.id}})
+        }
       }
       function load(tab=s.tab,request){return task(async()=>{
         if(!request)return refresh(tab)
@@ -930,7 +1039,7 @@ export function createWorkbench(R,accounts,settings,preferences){
           return
         }
         if(action==='prCreate'){
-          set({prResult:result,prTitleText:'',prBody:'',prDraft:false,ask:null,notice:t('prCreated'),error:''})
+          set({prResult:result,prTitleText:'',prBody:'',prBaseManual:null,prDraftManual:null,ask:null,notice:t('prCreated'),error:''})
           await refresh(tab)
           return
         }
@@ -1280,7 +1389,7 @@ export function createWorkbench(R,accounts,settings,preferences){
             h('div',{className:'mono box'},(title||'')+'\n\n'+(body||'')),h('p',{className:'bad'},t('prCreateConfirmHint'))),
           a==='prDraft'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+'\n'+data.branch+' → '+base),h('p',{className:'bad'},t('prAiDraftPrivacy'))),
           a==='ciAnalyze'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+' · #'+value+(name?'\n'+name:'')),h('p',{className:'bad'},t('prCiPrivacy'))),
-          a==='wtCreate'&&h('div',null,h('strong',null,t('wtCreateTitle')+' · '+value),wtRoute(wtCurrent,{branch:value,path:s.wt.createPrefix+value,head:wtCurrent?.head}),h('p',{className:'sub'},t('wtCreateHint'))),
+          a==='wtCreate'&&h('div',null,h('strong',null,t('wtCreateTitle')+' · '+value),h('div',{className:'mono box'},t('wtFinalName')+' · '+value+'\n'+t('wtCreatePath')+(s.ask.createPrefix||'')+value),wtRoute(wtCurrent,{branch:value,path:(s.ask.createPrefix||'')+value,head:wtCurrent?.head}),h('p',{className:'sub'},t('wtCreateHint'))),
           a==='wtSwitch'&&h('div',null,wtRoute({...wtCurrent,path:s.workspace},{...s.ask,path:wtPath}),h('p',{className:'sub'},t('wtSwitchHint'))),
           a==='wtTransfer'&&h('div',null,wtRoute({...s.ask,path:wtPath},wtMain),h('p',{className:'sub'},t('wtTransferHint'))),
           a==='wtRemove'&&h('div',null,h('div',{className:'mono box'},wtLabel+'\n'+wtPath),h('p',{className:'bad'},t('wtRemoveHint')),h('p',{className:'sub'},t('wtRemoveKeeps'))),
@@ -1442,21 +1551,21 @@ export function createWorkbench(R,accounts,settings,preferences){
             })),h('div',{className:'viewer'},aiDiffView())))
       }
       function prView(){
-        const o=s.pr,remotes=data?.remotes||[],selectedRemote=prRemoteFor(data,s.prRemote)
+        const o=s.pr,remotes=data?.remotes||[],selectedRemote=prRemoteNow(data),mode=prModeNow
         const toolbar=h('div',{className:'prToolbar'},
           h('label',null,t('prRemote'),h('select',{value:selectedRemote,disabled:busy,'aria-label':t('prRemote'),onChange:e=>openPr({remote:e.target.value})},
             ...(remotes.length?remotes.map(name=>h('option',{key:name,value:name},name)):[h('option',{key:'',value:''},t('noRemote'))]))),
           h('div',{className:'row'},
-            h('button',{type:'button',disabled:busy,'aria-pressed':s.prMode!=='all',className:s.prMode!=='all'?'active':'',onClick:()=>openPr({mode:'branch'})},t('prThisBranch')),
-            h('button',{type:'button',disabled:busy,'aria-pressed':s.prMode==='all',className:s.prMode==='all'?'active':'',onClick:()=>openPr({mode:'all'})},t('prAllOpen'))),
+            h('button',{type:'button',disabled:busy,'aria-pressed':mode!=='all',className:mode!=='all'?'active':'',onClick:()=>openPr({mode:'branch'})},t('prThisBranch')),
+            h('button',{type:'button',disabled:busy,'aria-pressed':mode==='all',className:mode==='all'?'active':'',onClick:()=>openPr({mode:'all'})},t('prAllOpen'))),
           o&&h('span',{className:'sub'},o.platform+' · '+(o.repoUrl||o.path)),
           o&&h('span',{className:'sub'},t('prCurrent')+' · '+o.branch))
         const resultBanner=s.prResult&&h('div',{className:'notice ok'},t('prCreated')+' · '+s.prResult.platform+' #'+s.prResult.number+' · ',s.prResult.url?h('a',{href:s.prResult.url,target:'_blank',rel:'noopener noreferrer'},s.prResult.title||s.prResult.url):s.prResult.title)
         if(!o)return h('div',{className:'prPage'},toolbar,resultBanner,
           remotes.length===0?h('div',{className:'placeholder compareEmpty'},h('span',null,t('prNoRemote')),btn(t('remoteManage'),()=>task(credentials)))
             :h('div',{className:'placeholder'},busy?t('busy'):btn(t('reload'),()=>load('pr'))))
-        const options=prBaseOptions(o,data.branch,s.prBase)
-        const base=options.bases.includes(s.prBase)?s.prBase:options.base
+        const options=prBaseOptions(o,data.branch,prefs.prBase,prefs.prBaseCustom)
+        const base=prBaseNow(o,data.branch)
         const gitlab=o.provider==='gitlab'
         const createLabel=t(gitlab?'mrCreate':'prCreate')
         const titleLabel=t(gitlab?'mrTitleField':'prTitleField')
@@ -1475,12 +1584,12 @@ export function createWorkbench(R,accounts,settings,preferences){
         const createForm=h('div',{className:'prCard prForm'},
           h('strong',null,createLabel),h('p',{className:'sub'},t('prCreateHint')),
           h('div',{className:'prFormRow'},
-            h('label',null,t('prTarget'),h('select',{value:base,disabled:busy||!options.bases.length,'aria-label':t('prTarget'),onChange:e=>set({prBase:e.target.value})},
+            h('label',null,t('prTarget'),h('select',{value:base,disabled:busy||!options.bases.length,'aria-label':t('prTarget'),onChange:e=>set({prBaseManual:{value:e.target.value,pref:prBasePrefKey}})},
               ...(options.bases.length?options.bases.map(name=>h('option',{key:name,value:name},name)):[h('option',{key:'',value:''},t('prNoBase'))]))),
             h('label',null,titleLabel,h('input',{type:'text',value:s.prTitleText,disabled:busy,placeholder:t('prTitlePlaceholder'),'aria-label':titleLabel,maxLength:256,onChange:e=>set({prTitleText:e.target.value,error:''})}))),
           h('label',null,bodyLabel,h('textarea',{rows:5,value:s.prBody,disabled:busy,placeholder:t('prBodyPlaceholder'),'aria-label':bodyLabel,maxLength:30000,onChange:e=>set({prBody:e.target.value})})),
           h('div',{className:'row'},
-            h('label',{className:'prInline'},h('input',{type:'checkbox',checked:s.prDraft,disabled:busy,onChange:e=>set({prDraft:e.target.checked})}),t('prDraftMode')),
+            h('label',{className:'prInline'},h('input',{type:'checkbox',checked:prDraftNow,disabled:busy,onChange:e=>set({prDraftManual:{value:e.target.checked,pref:prefs.prCreationMode}})}),t('prDraftMode')),
             prefs.prTemplate&&btn(t('useTemplate'),()=>set({prBody:prefs.prTemplate}),!!s.prBody,'',!!s.prBody?t('templateNeedsEmpty'):t('useTemplate')),
             btn(t(gitlab?'mrAiDraft':'prAiDraft'),()=>{
               if(!prefs.prDraft)return
@@ -1490,7 +1599,7 @@ export function createWorkbench(R,accounts,settings,preferences){
             btn(createLabel,()=>{
               if(!base)return set({error:t('prNoBase'),notice:''})
               if(!s.prTitleText.trim())return set({error:t('prNeedTitle'),notice:''})
-              ask('prCreate',o.repoUrl,{base,remote:o.remote,username:o.username||undefined,title:s.prTitleText,body:s.prBody,mode:s.prDraft?'draft':'ready',hash:data.head,branch:data.branch})
+              ask('prCreate',o.repoUrl,{base,remote:o.remote,username:o.username||undefined,title:s.prTitleText,body:s.prBody,mode:prDraftNow?'draft':'ready',hash:data.head,branch:data.branch})
             },!base||!s.prTitleText.trim()||busy||data.branch==='(detached)'||data.head==='(initial)')))
         const list=o.prs.length===0?h('div',{className:'placeholder compareEmpty'},t('prNoPrs')):
           o.prs.map(pr=>{
@@ -1503,7 +1612,7 @@ export function createWorkbench(R,accounts,settings,preferences){
                 h('span',{className:'prBadge '+(pr.checksSupported?pr.checksState:'unknown')},checksText(pr)),
                 pr.checksSupported&&failed.length>0&&btn(t('prAiAnalyze'),()=>{if(prefs.ciAnalyze)ask('ciAnalyze',String(pr.number),{remote:o.remote,username:o.username||undefined,name:failed.map(c=>c.name).join(', ')})},!prefs.ciAnalyze||busy,'active',!prefs.ciAnalyze?t('aiOff'):t('prAiAnalyze'))),
               pr.checksError&&h('small',{className:'bad'},t('prChecksError')+pr.checksError),
-              (pr.checks||[]).length>0&&h('details',{key:pr.number+':'+pr.checksState,open:pr.checksState==='failure'},h('summary',null,t('prChecksCount',{count:pr.checks.length})+' · '+t('prChecksList')),
+              (pr.checks||[]).length>0&&h('details',{key:pr.number+':'+pr.checksState+':'+prefs.prExpandFailures,open:pr.checksState==='failure'&&!!prefs.prExpandFailures},h('summary',null,t('prChecksCount',{count:pr.checks.length})+' · '+t('prChecksList')),
                 h('div',{className:'prChecks'},pr.checks.map((check,i)=>h('div',{key:check.id||i,className:'row list'},
                   h('span',{className:'prBadge '+check.state},checkStateLabel(check.state)),
                   check.url?h('a',{href:check.url,target:'_blank',rel:'noopener noreferrer'},check.name):h('span',null,check.name),
@@ -1524,8 +1633,10 @@ export function createWorkbench(R,accounts,settings,preferences){
           const unit=Math.min(4,Math.floor(Math.log2(Math.max(1,bytes))/10))
           return (bytes/1024**unit).toLocaleString(undefined,{maximumFractionDigits:2})+' '+['B','KiB','MiB','GiB','TiB'][unit]
         }
-        const name=s.wtName.trim(),nameValid=/^[a-z][a-z0-9-]{0,47}$/.test(name)
-        const scan=()=>task(async()=>{set({wt:await call({action:'wtScan'}),wtScanned:true})})
+        const prefixValid=!wtNamePrefix||/^[a-z][a-z0-9-]*$/.test(wtNamePrefix),wtDirInvalid=!!wtDirRaw&&!wtDirValid
+        const suffix=s.wtName.trim(),finalName=wtNamePrefix+suffix,nameValid=prefixValid&&!!suffix&&/^[a-z][a-z0-9-]{0,47}$/.test(finalName)
+        const maxSuffix=Math.max(1,48-wtNamePrefix.length)
+        const scan=()=>task(async()=>{set({wt:await call({action:'wtScan',...wtDirectory()}),wtScanned:true,wtPrompt:null})})
         const reloadWt=()=>load('worktrees')
         const openAsk=(action,tree)=>{
           if(!wt?.full){set({error:t('wtFullRequired'),notice:''});return}
@@ -1536,29 +1647,48 @@ export function createWorkbench(R,accounts,settings,preferences){
           const text=t(label),name=text+' · '+(tree.branch||t('wtDetached'))
           return h('button',{type:'button',title,disabled:busy||disabled,className:cls,'aria-label':name,onClick:()=>openAsk(action,tree)},text)
         }
+        const limitBytes=wtThresholdMb>0?wtThresholdMb*1024*1024:0
+        const overLimit=tree=>s.wtScanned&&limitBytes>0&&!tree.missing&&typeof tree.bytes==='number'&&tree.bytes>=limitBytes
+        const overCount=trees.filter(overLimit).length
+        const promptTree=s.wtPrompt&&prefs.wtPromptSwitch?(
+          trees.find(tree=>tree.id===s.wtPrompt.treeId)||trees.find(tree=>tree.branch===s.wtPrompt.branch)||null
+        ):null
+        const promptSwitchDisabled=!promptTree||!full||!wt?.snapshot||!promptTree.canSwitch||busy||!!pendingInteraction
+        const promptSwitchTitle=pendingInteraction?t('wtSwitchIdle'):!full?t('wtListOnly'):!promptTree?.canSwitch?t('wtNoSwitchReason'):t('wtPromptAction')
         return h(R.Fragment,null,
           h('div',{className:'row wtToolbar'},h('strong',{className:'grow'},t('wtTitle')),
             btn(t('wtScan'),scan,busy||!wt||!full,'active',!full?t('wtListOnly'):t('wtScan')),
             btn('↻ '+t('wtReload'),reloadWt,busy||!wt)),
           h('p',{className:'sub'},t('wtHint')),
           h('p',{className:'sub'},t('wtScanNote')),
+          promptTree&&h('div',{className:'notice ok wtPrompt',role:'status','data-wt-prompt':s.wtPrompt.branch},
+            h('span',{className:'grow'},t('wtPromptTitle')+' · '+t('wtPromptSwitch',{branch:s.wtPrompt.branch})),
+            btn(t('wtPromptAction'),()=>{if(promptTree)openAsk('wtSwitch',promptTree)},promptSwitchDisabled,'active',promptSwitchTitle),
+            btn(t('wtPromptDismiss'),()=>set({wtPrompt:null}))),
           h('div',{className:'wtPage'},
             wt&&!full&&h('div',{className:'notice bad',role:'note','data-wt-list-only':''},t('wtListOnly')),
+            wtDirInvalid&&h('div',{className:'notice bad',role:'alert','data-wt-dir-invalid':''},t('wtDirInvalid')),
             pendingInteraction&&h('div',{className:'notice bad',role:'note'},t('wtSwitchIdle')),
             !wt?h('div',{className:'placeholder'},busy?t('busy'):btn(t('wtReload'),reloadWt)):h(R.Fragment,null,
               h('section',{className:'wtCreate'},h('strong',null,t('wtCreateTitle')),
-                h('label',null,t('wtName'),
-                  h('input',{type:'text',value:s.wtName,placeholder:t('wtNamePlaceholder'),'aria-label':t('wtName'),disabled:busy||!full,autoComplete:'off',spellCheck:false,maxLength:64,onChange:e=>set({wtName:e.target.value,error:'',notice:''})})),
+                h('div',{className:'row'},
+                  h('label',{className:'grow'},t('wtName'),
+                    h('input',{type:'text',value:s.wtName,placeholder:t('wtNamePlaceholder'),'aria-label':t('wtName'),disabled:busy||!full,autoComplete:'off',spellCheck:false,maxLength:maxSuffix,onChange:e=>set({wtName:e.target.value,error:'',notice:''})})),
+                  h('span',{className:'wtPrefixBadge','data-wt-prefix':wtNamePrefix,title:t('wtPrefix')},t('wtPrefix')+' · '+(wtNamePrefix||'—'))),
                 h('p',{className:'sub'},t('wtNameRule')),
-                name&&!nameValid&&h('p',{className:'bad',role:'alert'},t('wtNameInvalid')),
-                name&&nameValid&&h('div',{className:'mono box'},t('wtCreatePath')+prefix+name),
+                !prefixValid&&h('p',{className:'bad',role:'alert'},t('wtPrefixInvalid')),
+                prefixValid&&suffix&&!nameValid&&h('p',{className:'bad',role:'alert'},t('wtNameInvalid')),
+                suffix&&nameValid&&h('div',{className:'mono box'},t('wtFinalName')+' · '+finalName+'\n'+t('wtCreatePath')+prefix+finalName),
                 h('p',{className:'sub'},t('wtCreateHint')),
                 btn(t('wtCreate'),()=>{
                   if(!wt.full){set({error:t('wtFullRequired'),notice:''});return}
+                  if(!prefixValid){set({error:t('wtPrefixInvalid'),notice:''});return}
+                  if(!wtDirValid){set({error:t('wtDirInvalid'),notice:''});return}
                   if(!nameValid){set({error:t('wtNameInvalid'),notice:''});return}
-                  ask('wtCreate',name,{snapshot:wt.snapshot})
-                },!full||!nameValid||!wt.snapshot,'active')),
+                  ask('wtCreate',finalName,{snapshot:wt.snapshot,createPrefix:prefix,directory:wtDirectory().directory})
+                },!full||!prefixValid||!nameValid||!wt.snapshot||!wtDirValid,'active')),
               h('div',{className:'row'},h('strong',{className:'grow'},t('wtTitle')+' · '+trees.length),
+                overCount>0&&h('span',{className:'wtSizeAlert',role:'status'},t('wtSizeSummary',{count:overCount})),
                 s.wtScanned&&h('span',{className:'sub'},t('wtSize')+' · '+size(trees.reduce((n,item)=>n+(item.bytes||0),0))+(trees.some(item=>item.partial||item.missing)?' · '+t('wtPartial'):''))),
               trees.length===0?h('div',{className:'placeholder'},t('wtNone')):trees.map(tree=>{
                 const shown=tree.branch||t('wtDetached')
@@ -1577,6 +1707,7 @@ export function createWorkbench(R,accounts,settings,preferences){
                     tree.locked&&h('span',{className:'bad wtBadge'},t('wtLocked')),
                     tree.missing&&h('span',{className:'bad wtBadge'},t('wtMissing')),
                     tree.dirty&&h('span',{className:'bad wtBadge'},t('wtDirty')),
+                    overLimit(tree)&&h('span',{className:'wtSizeOver wtBadge',role:'note','data-wt-size-over':''},t('wtSizeOver')),
                     s.wtScanned&&tree.partial&&h('span',{className:'sub wtBadge'},t('wtPartial'))),
                   h('div',{className:'mono box'},tree.path),
                   h('div',{className:'row sub wtMeta'},

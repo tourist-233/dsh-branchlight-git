@@ -11,6 +11,9 @@ export function createSettings(R, accounts, preferences) {
     refresh:['M20 11a8 8 0 0 0-14.5-4.2L4 9','M4 4v5h5','M4 13a8 8 0 0 0 14.5 4.2L20 15','M20 20v-5h-5'],
     git:['M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M6 7v14','M6 9c0 3 3 5 7 5h5','M18 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 16v5'],
     ai:['M12 3l1.8 4.6L18 9.5l-4.2 1.9L12 16l-1.8-4.6L6 9.5l4.2-1.9L12 3z','M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z'],
+    pr:['M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M6 7v14','M18 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 7v10','M8 6h8'],
+    worktree:['M12 3v5','M6 8h12','M6 8v3','M12 8v3','M18 8v3','M6 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6','M18 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6','M12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+    data:['M4 7c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3z','M4 7v10c0 2 3.6 3 8 3s8-1 8-3V7','M4 12c0 2 3.6 3 8 3s8-1 8-3'],
   }
   const labels={
     githubConnected:['GitHub 已连接','GitHub connected'],
@@ -80,6 +83,9 @@ export function createSettings(R, accounts, preferences) {
     categoryRefresh:['自动刷新','Auto refresh'],
     categoryGit:['提交与同步','Commit & sync'],
     categoryAi:['AI 助手','AI assistant'],
+    categoryPr:['PR 与协作','PR & collaboration'],
+    categoryWorktree:['工作树','Worktrees'],
+    categoryData:['数据管理','Data management'],
     categoryBasicDesc:['新仓库的默认分支与默认 Git 署名。','Default branch and Git identity for new repositories.'],
     categoryAccountsDesc:['管理本机账号、登录方式与凭据。','Manage local accounts, sign-in methods and credentials.'],
     categoryEnvironmentDesc:['检查本机 Git 与凭据管理器。','Inspect local Git and Git Credential Manager.'],
@@ -87,6 +93,9 @@ export function createSettings(R, accounts, preferences) {
     categoryRefreshDesc:['工作台、右侧审查面板与 Git 标签改动检测的自动刷新开关和间隔。','Auto-refresh switches and intervals for the workbench, review panel and Git tab change detection.'],
     categoryGitDesc:['合并、储藏、推送、提交与比较的默认选择，以及提交说明模板。','Preferred merge, stash, push, commit and comparison defaults, plus the commit message template.'],
     categoryAiDesc:['AI 生成提交说明、PR 文案与 CI 失败分析的开关、输出语言、提示词及敏感文件排除规则。','Toggles, output language, instructions and sensitive-file exclusions for AI commit messages, PR drafts and CI analysis.'],
+    categoryPrDesc:['PR 列表范围、创建方式、目标分支、远程仓库与 CI 详情显示。','PR list scope, creation mode, base branch, remote and CI detail display.'],
+    categoryWorktreeDesc:['创建工作树的名称、完成后提示、空间预警与默认存放目录。','Worktree names, post-create prompt, size warnings and default storage directory.'],
+    categoryDataDesc:['导出或导入本机偏好，以及恢复全部默认设置。不包含账号、凭据或 Git 全局配置。','Export or import local preferences and reset all defaults. Accounts, credentials and global Git config are not included.'],
     settingsCategories:['设置分类','Settings categories'],
     settingsSearch:['搜索全部设置…','Search all settings…'],
     settingsSearchLabel:['搜索设置','Search settings'],
@@ -106,10 +115,36 @@ export function createSettings(R, accounts, preferences) {
     refreshAccounts:['刷新账号列表','Refresh accounts'],
     accountsRefreshed:['账号信息已刷新。','Accounts refreshed.'],
     credentialManagerOpened:['已打开 Windows 凭据管理器。','Windows Credential Manager opened.'],
-    resetConfirm:['恢复本分类默认值会清空其中的提示词、模板或排除规则等自定义内容，且无法撤销。','Resetting this category clears custom prompts, templates or exclusion rules and cannot be undone.'],
+    resetConfirm:['恢复本分类默认值会重置该分类中的自定义内容（如模板、提示词、排除规则、自定义目标分支、名称前缀或默认目录），且无法撤销。','Resetting this category replaces its custom values (such as templates, prompts, exclusions, a custom base branch, name prefix or default directory) and cannot be undone.'],
     resetConfirmAction:['确认恢复默认值','Confirm reset'],
+    preferenceInvalid:['无法保存「{label}」：内容不符合输入说明，请按说明检查后重试。','Could not save “{label}”: the value does not match its guidance. Check it and try again.'],
     tabUp:['上移','Move up'],tabDown:['下移','Move down'],
     resetConfirmLabel:['确认恢复本分类默认值','Confirm category reset'],
+    dataExportTitle:['导出偏好设置','Export preferences'],
+    dataExportHelp:['下载当前全部枝光 Git 偏好的 JSON 文件。文件以明文包含模板、提示词和排除规则；不包含账号、访问令牌或 Git 全局配置。请妥善保管导出文件。','Download a JSON file of all Branchlight Git preferences. It contains templates, prompts and exclusion rules in plain text; accounts, access tokens and global Git settings are not included. Keep exported files private.'],
+    exportPreferences:['导出 JSON','Export JSON'],
+    exportDone:['偏好设置已导出。','Preferences exported.'],
+    exportFailed:['无法导出偏好设置，请检查浏览器下载能力。','Could not export preferences. Check browser download support.'],
+    dataImportTitle:['导入偏好设置','Import preferences'],
+    dataImportHelp:['选择之前导出的 JSON 文件。先校验内容，确认后才会替换当前全部偏好；文件缺失的键会恢复默认值。不会导入账号、凭据或修改 Git 全局配置。','Choose a previously exported JSON file. It is validated first and replaces all current preferences only after confirmation; missing keys return to defaults. Accounts, credentials and global Git settings are untouched.'],
+    importPreferences:['选择 JSON 文件','Choose JSON file'],
+    importPending:['将导入 {count} 项偏好并替换当前全部偏好。现有自定义模板、提示词、标签排列等会被替换，缺失项会恢复默认值。','{count} preferences will be imported, replacing all current preferences. Existing custom templates, prompts, tab layout and other settings will be replaced; missing keys return to defaults.'],
+    importPendingFile:['已选择文件：{file}','Selected file: {file}'],
+    importConfirm:['确认导入并替换','Import and replace'],
+    importDone:['已导入 {count} 项偏好。','Imported {count} preferences.'],
+    importInvalid:['导入文件格式或偏好值无效，未修改任何设置。','The import file format or a preference value is invalid. No settings were changed.'],
+    importTooLarge:['导入文件过大（上限约 200 KB），未修改任何设置。','The import file is too large (limit about 200 KB). No settings were changed.'],
+    importVersion:['不支持此导入文件的版本（{version}），当前仅支持版本 1。未修改任何设置。','Import file version {version} is not supported; only version 1 is supported. No settings were changed.'],
+    importPreferenceInvalid:['导入文件中「{label}」的值无效，未修改任何设置。','The value for “{label}” in the import file is invalid. No settings were changed.'],
+    importReadFailed:['无法读取导入文件，未修改任何设置。','Could not read the import file. No settings were changed.'],
+    importWriteFailed:['保存导入的偏好失败，未确认写入成功。','Failed to save imported preferences.'],
+    dataResetTitle:['恢复全部默认设置','Reset all preferences'],
+    dataResetHelp:['将所有枝光 Git 偏好恢复为默认值，包括模板、提示词、排除规则、标签排列、自动刷新间隔、PR 默认选项、工作树名称前缀与默认存放目录。账号、凭据、Git 全局配置及仓库数据不受影响。无法撤销。','Restores every Branchlight Git preference to its default, including templates, prompts, exclusions, tab layout, refresh intervals, PR defaults, and the worktree name prefix and default directory. Accounts, credentials, global Git configuration and repository data are unaffected. This cannot be undone.'],
+    resetAllPreferences:['恢复全部默认值','Reset all defaults'],
+    resetAllConfirm:['确认恢复全部默认设置？模板、提示词、排除规则、PR 默认选项、工作树名称前缀与默认存放目录等都会回到初始值，此操作无法撤销。','Reset all preferences? Templates, prompts, exclusions, PR defaults, the worktree name prefix and default directory, and other settings return to their initial values. This cannot be undone.'],
+    resetAllConfirmAction:['确认恢复全部默认值','Confirm reset all'],
+    resetAllDone:['全部偏好已恢复默认值。','All preferences restored to defaults.'],
+    wtDirInvalidSetting:['目录格式看起来无效：请填写绝对路径，且不能是根目录。工作树页会停用新创建并显示提醒，直到路径修正。','This directory looks invalid: enter an absolute path that is not a root directory. New worktree creation will stay disabled with a warning until fixed.'],
   }
   const settingsCss=`
     .acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
@@ -168,6 +203,11 @@ export function createSettings(R, accounts, preferences) {
     .acgit .gscPrefHelp{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
     .acgit .gscSelect{width:100%;max-width:100%;min-height:36px;padding:8px 10px;font:inherit;font-size:13px;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:9px;cursor:pointer}
     .acgit .gscTextarea{display:block;width:100%;min-height:76px;padding:9px 11px;font:inherit;font-size:13px;line-height:1.6;border-radius:10px;border:1px solid var(--line);background:var(--soft);resize:vertical}
+    .acgit .gscTextInput{display:block;width:100%;height:38px;padding:8px 11px;font:inherit;font-size:13px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
+    .acgit .gscDataActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+    .acgit .gscDataActions button.gscDangerButton{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 38%,var(--line));background:color-mix(in srgb,var(--bad) 6%,transparent);font-weight:600}
+    .acgit .gscFileInput{display:block;width:100%;max-width:420px;padding:7px 9px;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--dsw-alias-label-secondary);cursor:pointer}
+    .acgit .gscFileInput::file-selector-button{margin-right:9px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}
     .acgit .gscSecretHint{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}
     .acgit .gscSecretHint::before{content:'ⓘ';flex:none;font-size:11px;line-height:1.6;opacity:.85}
     .acgit .gscSwitch{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary);user-select:none}
@@ -219,6 +259,9 @@ export function createSettings(R, accounts, preferences) {
     {id:'refresh',labelKey:'categoryRefresh',descKey:'categoryRefreshDesc'},
     {id:'git',labelKey:'categoryGit',descKey:'categoryGitDesc'},
     {id:'ai',labelKey:'categoryAi',descKey:'categoryAiDesc'},
+    {id:'pr',labelKey:'categoryPr',descKey:'categoryPrDesc'},
+    {id:'worktree',labelKey:'categoryWorktree',descKey:'categoryWorktreeDesc'},
+    {id:'data',labelKey:'categoryData',descKey:'categoryDataDesc'},
   ]
   const knownGroups=categoryDefs.map(category=>category.id)
   const extraGroups=[...new Set(prefItems.map(item=>item.group).filter(group=>!knownGroups.includes(group)))]
@@ -230,7 +273,8 @@ export function createSettings(R, accounts, preferences) {
     try{activeLocale=ctx.locale.getLocale()?.active||'zh'}catch{}
     const langIndex=String(activeLocale).toLowerCase().startsWith('en')?1:0
     const signature=readJSON(globalSignatureKey,{name:'',email:''})
-    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null,category:'all',search:'',confirmReset:''})
+    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null,category:'all',search:'',confirmReset:'',confirmResetAll:false,pendingImport:null})
+    const importRequest=R.useRef(0)
     const storedPreferences=usePreferenceValues()
     const stored=storedPreferences&&typeof storedPreferences==='object'&&!Array.isArray(storedPreferences)?storedPreferences:{}
     const preferenceValues={...prefDefaults,...stored}
@@ -329,26 +373,97 @@ export function createSettings(R, accounts, preferences) {
       const zh=option[1],en=option[2]
       return (langIndex===1?en:zh)||zh||en||String(option[0])
     }
+    const preferenceErrorMessage=error=>{
+      if(error?.code==='INVALID_PREFERENCE'){
+        const item=prefItems.find(entry=>entry.key===error.key)
+        return t('preferenceInvalid',{label:item?(pick(item.label)||item.key):String(error.key||'')})
+      }
+      return error?.message||String(error)
+    }
+    const importErrorMessage=error=>{
+      if(error?.code==='IMPORT_TOO_LARGE')return t('importTooLarge')
+      if(error?.code==='IMPORT_VERSION')return t('importVersion',{version:String(error.version)})
+      if(error?.code==='IMPORT_PREFERENCE'){
+        const item=prefItems.find(entry=>entry.key===error.key)
+        return t('importPreferenceInvalid',{label:item?(pick(item.label)||item.key):String(error.key||'')})
+      }
+      return t('importInvalid')
+    }
     const savePreference=(key,value)=>{
       if(typeof prefSource.save!=='function'){set({error:t('preferencesUnavailable'),notice:''});return}
       try{
         const result=prefSource.save({[key]:value})
-        if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:''}))
-        if(state.error||state.notice||state.confirmReset)set({error:'',notice:'',confirmReset:''})
-      }catch(error){set({error:error?.message||String(error),notice:''})}
+        if(result&&typeof result.catch==='function')result.catch(error=>set({error:preferenceErrorMessage(error),notice:''}))
+        if(state.error||state.notice||state.confirmReset||state.confirmResetAll||state.pendingImport)set({error:'',notice:'',confirmReset:'',confirmResetAll:false,pendingImport:null})
+      }catch(error){set({error:preferenceErrorMessage(error),notice:''})}
     }
     const resetCategoryPreferences=group=>{
       if(typeof prefSource.reset!=='function'){set({error:t('preferencesUnavailable'),notice:'',confirmReset:''});return}
       try{
         const result=prefSource.reset(group)
         if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:'',confirmReset:''}))
-        set({error:'',notice:t('preferencesReset'),confirmReset:''})
-      }catch(error){set({error:error?.message||String(error),notice:'',confirmReset:''})}
+        set({error:'',notice:t('preferencesReset'),confirmReset:'',confirmResetAll:false,pendingImport:null})
+      }catch(error){set({error:error?.message||String(error),notice:'',confirmReset:'',confirmResetAll:false,pendingImport:null})}
     }
     const resetNeedsConfirm=group=>prefItems.some(item=>item.group===group&&item.maxLength)
     const requestReset=group=>{
       if(resetNeedsConfirm(group))set({confirmReset:state.confirmReset===group?'':group,error:'',notice:''})
       else resetCategoryPreferences(group)
+    }
+    const exportPreferences=()=>{
+      try{
+        if(typeof prefSource.exportData!=='function')throw Error(t('preferencesUnavailable'))
+        if(typeof Blob==='undefined'||typeof URL==='undefined'||typeof URL.createObjectURL!=='function'||typeof document==='undefined'||typeof document.createElement!=='function')throw Error(t('exportFailed'))
+        const text=prefSource.exportData()
+        const url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+        const link=document.createElement('a')
+        link.href=url
+        link.download='branchlight-git-preferences-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
+        try{
+          if(typeof document.body?.appendChild==='function')document.body.appendChild(link)
+          if(typeof link.click!=='function')throw Error(t('exportFailed'))
+          link.click()
+        }finally{
+          if(typeof link.remove==='function')link.remove()
+          if(typeof URL.revokeObjectURL==='function')URL.revokeObjectURL(url)
+        }
+        set({error:'',notice:t('exportDone'),confirmReset:'',confirmResetAll:false,pendingImport:null})
+      }catch(error){set({error:error?.message||t('exportFailed'),notice:''})}
+    }
+    const handleImportFile=async event=>{
+      const file=event?.target?.files?.[0]
+      if(!file)return
+      const requestId=++importRequest.current
+      try{
+        if(typeof prefSource.parseImport!=='function'||typeof prefSource.importData!=='function'){set({error:t('preferencesUnavailable'),notice:'',pendingImport:null});return}
+        if(Number(file.size)>200000){set({error:t('importTooLarge'),notice:'',pendingImport:null});return}
+        let text
+        try{text=await file.text()}catch{
+          if(requestId===importRequest.current)set({error:t('importReadFailed'),notice:'',pendingImport:null})
+          return
+        }
+        if(requestId!==importRequest.current)return
+        try{
+          const parsed=prefSource.parseImport(text)
+          set({pendingImport:{text,count:parsed?.count??0,fileName:file.name||''},error:'',notice:'',confirmReset:'',confirmResetAll:false})
+        }catch(error){set({error:importErrorMessage(error),notice:'',pendingImport:null})}
+      }finally{if(requestId===importRequest.current){try{event.target.value=''}catch{}}}
+    }
+    const confirmImport=()=>{
+      if(!state.pendingImport)return
+      try{
+        const result=prefSource.importData(state.pendingImport.text)
+        set({pendingImport:null,confirmReset:'',confirmResetAll:false,error:'',notice:t('importDone',{count:result?.count??state.pendingImport.count})})
+      }catch{set({pendingImport:null,error:t('importWriteFailed'),notice:''})}
+    }
+    const cancelImport=()=>set({pendingImport:null,error:'',notice:''})
+    const requestResetAll=()=>set({confirmResetAll:!state.confirmResetAll,confirmReset:'',pendingImport:null,error:'',notice:''})
+    const resetAllPreferences=()=>{
+      try{
+        if(typeof prefSource.resetAll!=='function')throw Error(t('preferencesUnavailable'))
+        prefSource.resetAll()
+        set({confirmResetAll:false,confirmReset:'',pendingImport:null,error:'',notice:t('resetAllDone')})
+      }catch(error){set({error:error?.message||t('preferencesUnavailable'),notice:''})}
     }
     const renderPreferenceRow=item=>{
       const labelText=pick(item.label)||item.key
@@ -387,6 +502,14 @@ export function createSettings(R, accounts, preferences) {
           h('span',{className:'gscSwitchTrack','aria-hidden':'true'},h('span',{className:'gscSwitchThumb'})),
           h('span',{className:'gscSwitchText'},checked?t('enabled'):t('disabled'))
         )
+      }else if(item.input){
+        const attrs={type:'text',id:domId,className:'gscTextInput','data-preference':item.key,'aria-label':labelText,value:value===undefined||value===null?'':String(value),autoComplete:'off',spellCheck:false,onChange:event=>savePreference(item.key,event.target.value)}
+        if(Number.isFinite(item.maxLength)&&item.maxLength>0)attrs.maxLength=item.maxLength
+        control=h('input',attrs)
+        if(item.key==='wtDefaultDir'&&typeof value==='string'&&value.trim()){
+          const dir=value.trim(),invalid=!/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(dir)||/^(?:[A-Za-z]:[\\/]?|\/|\\\\[^\\/]+\\[^\\/]+[\\/]?)$/.test(dir)
+          if(invalid)hint=h('p',{className:'gscPrefHelp bad'},t('wtDirInvalidSetting'))
+        }
       }else{
         const text=value===undefined||value===null?'':String(value)
         const attrs={id:domId,className:'gscTextarea','data-preference':item.key,'aria-label':labelText,value:text,rows:3,spellCheck:false,onChange:event=>savePreference(item.key,event.target.value)}
@@ -451,6 +574,27 @@ export function createSettings(R, accounts, preferences) {
         h('div',{className:'row'},h('strong',null,t('gitVersion')),h('span',{className:state.environment.git.available?'ok':'bad'},state.environment.git.available?t('available'):t('unavailable')),h('code',null,state.environment.git.version||t('unknownVersion'))),
         h('div',{className:'row'},h('strong',null,t('gcmVersion')),h('span',{className:state.environment.credentialManager.available?'ok':'bad'},state.environment.credentialManager.available?t('available'):t('unavailable')),h('code',null,state.environment.credentialManager.version||t('unknownVersion'))),
         h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
+    const renderDataExport=()=>h('section',{key:'section:dataExport','data-section':'dataExport'},
+      h('strong',null,t('dataExportTitle')),h('p',{className:'sub'},t('dataExportHelp')),
+      h('div',{className:'gscDataActions'},btn(t('exportPreferences'),exportPreferences,false,'active')))
+    const renderDataImport=()=>h('section',{key:'section:dataImport','data-section':'dataImport'},
+      h('strong',null,t('dataImportTitle')),h('p',{className:'sub'},t('dataImportHelp')),
+      h('input',{type:'file',className:'gscFileInput',accept:'.json,application/json','aria-label':t('importPreferences'),'data-settings-import':'true',onChange:handleImportFile}),
+      state.pendingImport&&h('div',{className:'gscConfirm',role:'group','aria-label':t('dataImportTitle'),'data-settings-import-confirm':'true'},
+        state.pendingImport.fileName&&h('p',{className:'sub'},t('importPendingFile',{file:state.pendingImport.fileName})),
+        h('p',{className:'gscConfirmText'},t('importPending',{count:state.pendingImport.count})),
+        h('div',{className:'gscConfirmActions'},
+          h('button',{type:'button',className:'gscConfirmOk','data-settings-import-confirm-button':'true',onClick:confirmImport},t('importConfirm')),
+          h('button',{type:'button','data-settings-import-cancel':'true',onClick:cancelImport},t('cancel')))))
+    const renderDataReset=()=>h('section',{key:'section:dataReset','data-section':'dataReset'},
+      h('strong',null,t('dataResetTitle')),h('p',{className:'sub'},t('dataResetHelp')),
+      h('div',{className:'gscDataActions'},
+        h('button',{type:'button',className:'gscDangerButton','data-settings-reset-all':'true',onClick:requestResetAll},t('resetAllPreferences'))),
+      state.confirmResetAll&&h('div',{className:'gscConfirm',role:'group','aria-label':t('resetAllConfirmAction'),'data-settings-reset-all-confirm':'true'},
+        h('p',{className:'gscConfirmText'},t('resetAllConfirm')),
+        h('div',{className:'gscConfirmActions'},
+          h('button',{type:'button',className:'gscConfirmOk','data-settings-reset-all-confirm-button':'true',onClick:resetAllPreferences},t('resetAllConfirmAction')),
+          h('button',{type:'button','data-settings-reset-all-cancel':'true',onClick:()=>set({confirmResetAll:false})},t('cancel')))))
     const sectionDefs={
       basic:[
         {id:'defaultBranch',labels:['defaultBranchName','defaultBranchNameHelp','defaultBranchNamePlaceholder','saveDefaultBranch','defaultBranchSaved'],render:renderDefaultBranch},
@@ -463,6 +607,11 @@ export function createSettings(R, accounts, preferences) {
       ],
       environment:[
         {id:'diagnostics',labels:['environmentDiagnostics','environmentDiagnosticsHelp','runDiagnostics','gitVersion','gcmVersion','available','unavailable','unknownVersion','platform'],render:renderEnvironment},
+      ],
+      data:[
+        {id:'dataExport',labels:['dataExportTitle','dataExportHelp','exportPreferences','exportDone','exportFailed'],render:renderDataExport},
+        {id:'dataImport',labels:['dataImportTitle','dataImportHelp','importPreferences','importPending','importConfirm','importDone','importInvalid','importReadFailed','importWriteFailed'],render:renderDataImport},
+        {id:'dataReset',labels:['dataResetTitle','dataResetHelp','resetAllPreferences','resetAllConfirm','resetAllConfirmAction','resetAllDone'],render:renderDataReset},
       ],
     }
 

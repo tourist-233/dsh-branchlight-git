@@ -15,13 +15,14 @@ export const inject = ['connection', 'webServer', 'sessions', 'workingDirectory'
 const endpoint = 'branchlight-git/operate'
 const treeReads = ['wtList','wtScan']
 const treeWrites = ['wtCreate','wtSwitch','wtRemove','wtTransfer']
+const directoryActions = ['wtList','wtScan','wtCreate']
 const reads = ['repositories','status','diff','branches','history','fileHistory','show','commitFiles','commitInfo','remoteList','branchDiff','lastTurnChanges','lastTurnDiff',...treeReads]
 const sessionAccount = ['identity','identitySave']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','checkDivergence','rebasePush','stash','pop','tag','pushTag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
-const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host','title','body','base','branch','prompt','template','excludePatterns']
-const stringLimits = { body:65536, prompt:2000, template:2000, excludePatterns:1000 }
+const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host','title','body','base','branch','prompt','template','excludePatterns','directory']
+const stringLimits = { body:65536, prompt:2000, template:2000, excludePatterns:1000, directory:1024 }
 const aiFields = ['prompt','template','excludePatterns','conventional','stagedOnly']
 const aiActions = {
   draft: ['prompt','template','excludePatterns','conventional','stagedOnly'],
@@ -80,6 +81,7 @@ async function run(ctx, sessionId, request, signal, fromUI) {
       [request.staged,request.includeUntracked,request.ignoreWhitespace,request.conventional,request.stagedOnly].some(v=>v!==undefined && typeof v!=='boolean') ||
       [request.offset,request.limit,request.hunk,request.turn].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
       strings.some(k=>request[k] !== undefined && (typeof request[k] !== 'string' || request[k].length > (stringLimits[k]??32768) || request[k].includes('\0'))) ||
+      (request.directory !== undefined && !directoryActions.includes(request.action)) ||
       aiFields.some(k=>request[k] !== undefined && !(aiActions[request.action]?.includes(k)??false))) {
     throw Error('Invalid or unsupported Git request')
   }
@@ -189,6 +191,7 @@ export function apply(ctx) {
         path: { type: 'string', description: 'For diff or fileHistory: repository-relative file from status.' },
         staged: { type: 'boolean', description: 'For diff: inspect staged changes.' },
         value: { type: 'string', description: 'For show: full commit hash from history. For branchDiff: full branch ref, e.g. refs/heads/main.' },
+        directory: { type: 'string', maxLength: 1024, description: 'For wtList or wtScan: absolute directory for created worktrees; must not be a root or inside a worktree.' },
       },
     },
     async execute(args, exec) {

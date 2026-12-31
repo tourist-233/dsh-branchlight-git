@@ -2,7 +2,7 @@
 export function createPreferences(R, storage) {
   const key='branchlight-git:preferences:v1'
   const items=[]
-  const add=(group,key,zh,en,defaultValue,options,help,maxLength)=>items.push({group,key,label:[zh,en],defaultValue,options,help,maxLength})
+  const add=(group,key,zh,en,defaultValue,options,help,maxLength,input)=>items.push({group,key,label:[zh,en],defaultValue,options,help,maxLength,...(input?{input:true}:{})})
   const numbers=(values,zh='',en='')=>values.map(n=>[n,n+zh,n+en])
   const auto=['auto','自动','Automatic']
   const tabs=[['status','状态','Status'],['branches','分支','Branches'],['worktrees','工作树','Worktrees'],['history','历史','History'],['compare','比较','Compare'],['ai','AI 改动','AI changes'],['stashTab','储藏','Stashes'],['pr','PR 与 CI','PR & CI']]
@@ -44,14 +44,26 @@ export function createPreferences(R, storage) {
   add('ai','ciAnalyze','AI 分析 CI 失败','AI CI failure analysis',true)
   add('ai','ciAnalyzePrompt','CI 分析提示词','CI analysis instructions','',null,privacy,2000)
   add('ai','excludePatterns','额外排除的敏感文件','Additional sensitive file exclusions','',null,['仅过滤提交和 PR 差异及统计，不过滤提交标题或 CI 日志。用换行或逗号分隔，例如 *.csv, private/*。内置过滤始终开启。','Filters commit and PR diffs and stats, not commit titles or CI logs. Separate by newline or comma, e.g. *.csv, private/*. Built-in filters always apply.'],1000)
+  add('pr','prScope','PR 默认查看范围','Default PR view','branch',[['branch','当前分支','This branch'],['all','全部打开的 PR / MR','All open']])
+  add('pr','prCreationMode','PR 默认创建方式','Default PR creation mode','ready',[['ready','正式创建','Ready for review'],['draft','草稿','Draft']])
+  add('pr','prBase','PR 优先目标分支','Preferred PR base branch','auto',[auto,'main','master','develop'].map(v=>Array.isArray(v)?v:[v,v,v]),['平台提供该分支且它不是当前分支时优先选中，否则回退到平台默认分支。','Selects this base when the platform offers it and it is not the current branch; otherwise falls back to the platform default.'])
+  add('pr','prBaseCustom','自定义 PR 目标分支','Custom PR base branch','',null,['填写完整分支名后优先于上方选择；留空则不使用。仅当平台提供该分支时生效。','Enter a full branch name to prefer over the selection above; leave blank to ignore. Used only when the platform offers it.'],120,true)
+  add('pr','prRemote','PR 默认远程仓库','Default PR remote','auto',[auto,['origin','优先 origin','Prefer origin'],['upstream','优先当前分支的上游','Prefer tracking remote']],['仅在远程存在时优先生效；不会自动推送或创建 PR。','Used only when that remote exists. Never pushes or creates a PR automatically.'])
+  add('pr','prExpandFailures','默认展开 CI 失败详情','Expand failed CI checks by default',true)
+  add('worktree','wtNamePrefix','工作树名称前缀','Worktree name prefix','',null,['创建时自动加在输入名称之前。前缀须以小写字母开头，仅使用小写字母、数字和短横线，最长 24 个字符；前缀与名称合计最长 48 个字符。留空则不添加。','Prepended to the entered name when creating a worktree. Start with a lowercase letter and use only lowercase letters, digits and hyphens, up to 24 characters; prefix plus name must be at most 48 characters. Leave blank for no prefix.'],24,true)
+  add('worktree','wtPromptSwitch','创建工作树后提示切换','Offer to switch after creating a worktree',true,null,['创建完成后显示切换提示，仍需要点击并确认，不会自动切换会话目录。','Shows a switch option after creation. It still requires a click and confirmation and never changes the session directory automatically.'])
+  add('worktree','wtSizeWarningMb','工作树空间预警阈值','Worktree size warning threshold',2048,[[0,'关闭','Off'],[512,'512 MB','512 MB'],[1024,'1 GB','1 GB'],[2048,'2 GB','2 GB'],[5120,'5 GB','5 GB'],[10240,'10 GB','10 GB']],['扫描空间后，单个工作树的估算大小达到阈值时显示提醒；不会自动清理任何目录。','After scanning, flags each worktree whose estimated size reaches this threshold. Never cleans directories automatically.'])
+  add('worktree','wtDefaultDir','默认工作树存放目录','Default worktree directory','',null,['留空使用主工作树旁的 <主树>.worktrees。可填写绝对路径，且不能是根目录或位于主工作树、其他已登记工作树内。父目录和目录本身（若已存在）必须是真实普通目录，不能是符号链接；需要完全访问权限，首次创建时才生成目录。','Leave blank for <main>.worktrees beside the main checkout. Use an absolute path that is not a root and is not inside the main tree or another registered worktree. The parent, and the directory itself if it already exists, must be a real regular directory and not a symlink. Requires full access; created only on first use.'],512,true)
 
   const defaults=Object.freeze(Object.fromEntries(items.map(i=>[i.key,i.defaultValue])))
   const listeners=new Set()
+  const exportFormat='branchlight-git-preferences'
   function valid(item,v){
     if(item.key==='tabLayout'){
       if(!Array.isArray(v)||v.length!==tabs.length||!v.includes('status'))return false
       return tabs.every(([id])=>v.includes(id)||v.includes('-'+id))
     }
+    if(item.key==='wtNamePrefix')return typeof v==='string'&&v.length<=24&&!v.includes('\0')&&(v===''||/^[a-z][a-z0-9-]*$/.test(v))
     if(item.options)return item.options.some(([x])=>x===v)
     if(item.maxLength)return typeof v==='string'&&v.length<=item.maxLength&&!v.includes('\0')
     return typeof v==='boolean'
@@ -69,13 +81,43 @@ export function createPreferences(R, storage) {
     const values=get()
     for(const [name,value] of Object.entries(patch)){
       const item=items.find(i=>i.key===name)
-      if(!item||!valid(item,value))throw Error('Invalid preference')
+      if(!item||!valid(item,value))throw Object.assign(Error('Invalid preference'),{code:'INVALID_PREFERENCE',key:name})
       values[name]=value
     }
     ;(storage??localStorage).setItem(key,JSON.stringify(values))
     notify()
   }
   function reset(group){save(Object.fromEntries(items.filter(i=>i.group===group).map(i=>[i.key,i.defaultValue])))}
+  function exportData(){
+    return JSON.stringify({format:exportFormat,version:1,exportedAt:new Date().toISOString(),preferences:get()},null,2)+'\n'
+  }
+  function parseImport(input){
+    if(typeof input==='string'&&input.length>200000)throw Object.assign(Error('Preference file too large'),{code:'IMPORT_TOO_LARGE'})
+    let doc=input
+    try{if(typeof input==='string')doc=JSON.parse(input)}catch{throw Object.assign(Error('Invalid preference file'),{code:'IMPORT_INVALID'})}
+    if(!doc||typeof doc!=='object'||Array.isArray(doc)||doc.format!==exportFormat)throw Object.assign(Error('Invalid preference file'),{code:'IMPORT_INVALID'})
+    if(doc.version!==1)throw Object.assign(Error('Unsupported preference version'),{code:'IMPORT_VERSION',version:doc.version})
+    if(!doc.preferences||typeof doc.preferences!=='object'||Array.isArray(doc.preferences))throw Object.assign(Error('Invalid preference file'),{code:'IMPORT_INVALID'})
+    const values={...defaults},count=Object.keys(doc.preferences).length
+    for(const [name,value] of Object.entries(doc.preferences)){
+      const item=items.find(i=>i.key===name)
+      if(!item||!valid(item,value))throw Object.assign(Error('Unknown or invalid preference'),{code:'IMPORT_PREFERENCE',key:name})
+      values[name]=value
+    }
+    return {values,count}
+  }
+  function importData(input){
+    const {values,count}=parseImport(input)
+    ;(storage??localStorage).setItem(key,JSON.stringify(values))
+    notify()
+    return {count}
+  }
+  function resetAll(){
+    const values={...defaults}
+    ;(storage??localStorage).setItem(key,JSON.stringify(values))
+    notify()
+    return values
+  }
   function onStorage(event){if(event.key===key||event.key===null)notify()}
   function useValues(){
     const [values,set]=R.useState(R.useMemo(get,[]))
@@ -87,5 +129,5 @@ export function createPreferences(R, storage) {
     },[])
     return values
   }
-  return {items,defaults,get,save,reset,useValues,tabs}
+  return {items,defaults,get,save,reset,resetAll,exportData,parseImport,importData,useValues,tabs}
 }

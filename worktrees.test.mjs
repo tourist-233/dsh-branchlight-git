@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, realpath, mkdir, rm, writeFile, readFile, stat, symlink, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, dirname, basename, sep } from 'node:path'
+import { join, dirname, basename, sep, parse as parsePath } from 'node:path'
 import { worktrees } from './worktrees.js'
 
 const full = { full: true, bound: () => 0, guard: () => {}, switchTo: async path => path }
@@ -566,4 +566,159 @@ test('rejects forged or tampered worktree metadata and serializes writes per com
   assert.equal(dirs.length, 2)
   assert.ok(dirs.includes('tamper'))
   assert.equal(dirs.filter(name => name.startsWith('race-')).length, 1)
+})
+
+test('custom absolute worktree directory is returned as createPrefix without probing and used for creation', async t => {
+  const { main, temp, head } = await fixture(t)
+  const custom = join(temp, 'custom-trees')
+  const plain = await list(main)
+  const customView = await call(main, { action: 'wtList', directory: custom })
+  assert.equal(plain.createPrefix, `${main}.worktrees${sep}`)
+  assert.equal(customView.createPrefix, `${custom}${sep}`)
+  assert.equal(customView.snapshot, plain.snapshot, 'snapshot must not include directory or createPrefix')
+  assert.equal(await exists(custom), false, 'listing does not create the custom directory')
+
+  // An empty directory keeps the default sibling prefix; trailing separators normalize.
+  assert.equal((await call(main, { action: 'wtList', directory: '' })).createPrefix, `${main}.worktrees${sep}`)
+  assert.equal((await call(main, { action: 'wtList', directory: `${custom}${sep}` })).createPrefix, `${custom}${sep}`)
+
+  // Listing never probes a custom directory, even when its parent is a file or access is read-only.
+  const blocker = join(temp, 'not-a-directory')
+  await writeFile(blocker, 'keep\n')
+  const unprobed = join(blocker, 'nested')
+  const readOnly = { full: false, bound: () => 0 }
+  const readOnlyView = await call(main, { action: 'wtList', directory: unprobed }, readOnly)
+  assert.equal(readOnlyView.full, false)
+  assert.equal(readOnlyView.createPrefix, `${unprobed}${sep}`)
+  const scanned = await call(main, { action: 'wtScan', directory: custom })
+  assert.equal(scanned.createPrefix, `${custom}${sep}`)
+  assert.equal(scanned.snapshot, plain.snapshot)
+  assert.equal(scanned.full, true)
+  assert.equal(await exists(custom), false, 'wtScan does not probe or create the custom directory')
+
+  // wtCreate uses the requested directory, keeps the branch and the main checkout intact.
+  assert.deepEqual(await call(main, { action: 'wtCreate', name: 'custom-one', snapshot: customView.snapshot, directory: custom }), {})
+  const target = `${custom}${sep}custom-one`
+  assert.equal(await exists(target), true)
+  assert.equal(git(main, 'branch', '--show-current'), 'main')
+  assert.equal(git(main, 'rev-parse', 'HEAD'), head)
+  assert.equal(git(main, 'rev-parse', 'refs/heads/custom-one'), head)
+  assert.equal(git(target, 'branch', '--show-current'), 'custom-one')
+  const after = await call(main, { action: 'wtList', directory: custom })
+  const created = after.trees.find(tree => tree.branch === 'custom-one')
+  assert.equal(created.path, target)
+  assert.equal(created.id, target)
+  assert.equal(created.main, false)
+  assert.equal(created.dirty, false)
+  assert.equal(created.canSwitch, true)
+  assert.equal(created.canRemove, true)
+  assert.equal(after.createPrefix, `${custom}${sep}`)
+  assert.equal(after.snapshot, (await list(main)).snapshot, 'snapshot stays independent of the directory')
+
+  // A trailing separator on creation is resolved to the same directory.
+  const secondBase = join(temp, 'custom-two')
+  const secondView = await call(main, { action: 'wtList', directory: `${secondBase}${sep}` })
+  assert.equal(secondView.createPrefix, `${secondBase}${sep}`)
+  assert.deepEqual(await call(main, { action: 'wtCreate', name: 'custom-two', snapshot: secondView.snapshot, directory: `${secondBase}${sep}` }), {})
+  assert.equal(await exists(join(secondBase, 'custom-two')), true)
+  assert.equal(git(join(secondBase, 'custom-two'), 'branch', '--show-current'), 'custom-two')
+})
+
+test('custom worktree directory rejects invalid, overlapping, linked and occupied paths without overwriting', async t => {
+  const { main, temp } = await fixture(t)
+  const initial = await list(main)
+  const custom = join(temp, 'custom-base')
+  const safeSnapshot = initial.snapshot
+
+  // Relative paths and filesystem roots are rejected for listing and creation.
+  for (const directory of ['relative-trees', './relative', 'nested/../relative', '   ']) {
+    await assert.rejects(call(main, { action: 'wtList', directory }), /绝对路径/)
+    await assert.rejects(call(main, { action: 'wtCreate', name: 'bad-path', snapshot: safeSnapshot, directory }), /绝对路径/)
+  }
+  assert.equal(await exists(join(main, 'relative-trees')), false)
+  assert.equal(await exists(join(process.cwd(), 'relative-trees')), false)
+  const roots = process.platform === 'win32' ? [parsePath(temp).root, '/'] : ['/']
+  for (const directory of roots) {
+    await assert.rejects(call(main, { action: 'wtList', directory }), /根目录/)
+    await assert.rejects(call(main, { action: 'wtCreate', name: 'bad-root', snapshot: safeSnapshot, directory }), /根目录/)
+  }
+
+  const linked = await create(main, 'linked')
+  const before = await list(main)
+  assert.equal(before.trees.some(tree => tree.path === linked.path), true)
+
+  // The base may not equal or live inside the main, current or any registered worktree.
+  const insideMain = join(main, 'inside-trees')
+  for (const directory of [main, insideMain, linked.path, join(linked.path, 'inside-trees')]) {
+    await assert.rejects(call(main, { action: 'wtCreate', name: 'inside', snapshot: before.snapshot, directory }), /不能等于或位于/)
+  }
+  if (process.platform === 'win32') {
+    await assert.rejects(call(main, { action: 'wtCreate', name: 'inside', snapshot: before.snapshot, directory: insideMain.toUpperCase() }), /不能等于或位于/)
+  }
+  assert.equal(await exists(insideMain), false)
+  assert.equal(await exists(join(linked.path, 'inside-trees')), false)
+
+  // Parent must exist as a normal directory: files and symlinks are rejected.
+  const parentFile = join(temp, 'parent-file')
+  await writeFile(parentFile, 'unchanged\n')
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'under-file', snapshot: before.snapshot, directory: join(parentFile, 'trees') }), /父目录/)
+  assert.equal(await readFile(parentFile, 'utf8'), 'unchanged\n')
+
+  const realParent = join(temp, 'real-parent')
+  await mkdir(realParent)
+  const linkParent = join(temp, 'link-parent')
+  await symlink(realParent, linkParent, 'junction')
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'under-link', snapshot: before.snapshot, directory: join(linkParent, 'trees') }), /父目录|符号链接/)
+  assert.equal(await exists(join(realParent, 'trees')), false)
+
+  // The base itself must be a real directory, never a file or symlink.
+  const realBase = join(temp, 'real-base')
+  await mkdir(realBase)
+  const linkBase = join(temp, 'link-base')
+  await symlink(realBase, linkBase, 'junction')
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'under-base-link', snapshot: before.snapshot, directory: linkBase }), /专属目录|普通目录|符号链接/)
+  assert.equal(await exists(join(realBase, 'under-base-link')), false)
+  assert.deepEqual(await readdir(realBase), [])
+
+  const baseFile = join(temp, 'base-file')
+  await writeFile(baseFile, 'do not overwrite\n')
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'file-base', snapshot: before.snapshot, directory: baseFile }), /专属目录|普通目录|符号链接/)
+  assert.equal(await readFile(baseFile, 'utf8'), 'do not overwrite\n')
+
+  // Existing target directories are never overwritten.
+  const occupiedBase = join(temp, 'occupied-base')
+  await mkdir(occupiedBase)
+  const occupied = join(occupiedBase, 'taken')
+  await mkdir(occupied)
+  await writeFile(join(occupied, 'sentinel.txt'), 'keep\n')
+  const occupiedView = await call(main, { action: 'wtList', directory: occupiedBase })
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'taken', snapshot: occupiedView.snapshot, directory: occupiedBase }), /目标目录已存在/)
+  assert.equal(await readFile(join(occupied, 'sentinel.txt'), 'utf8'), 'keep\n')
+  assert.throws(() => git(main, 'rev-parse', '--verify', 'refs/heads/taken'))
+
+  // Existing branches fail before the custom directory is created or touched.
+  git(main, 'branch', 'existing-branch')
+  const branchView = await call(main, { action: 'wtList', directory: custom })
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'existing-branch', snapshot: branchView.snapshot, directory: custom }), /分支已存在/)
+  assert.equal(await exists(custom), false)
+  const keepBase = join(temp, 'keep-base')
+  await mkdir(keepBase)
+  await writeFile(join(keepBase, 'keep.txt'), 'keep\n')
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'existing-branch', snapshot: branchView.snapshot, directory: keepBase }), /分支已存在/)
+  assert.equal(await readFile(join(keepBase, 'keep.txt'), 'utf8'), 'keep\n')
+  assert.deepEqual(await readdir(keepBase), ['keep.txt'])
+
+  // Stale snapshots and guard failures happen before any custom directory is created.
+  const staleBase = join(temp, 'stale-base')
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'stale-one', snapshot: safeSnapshot, directory: staleBase }), /工作树状态发生变化/)
+  assert.equal(await exists(staleBase), false)
+  const guardBase = join(temp, 'guard-base')
+  await assert.rejects(call(main, { action: 'wtCreate', name: 'guarded-one', snapshot: branchView.snapshot, directory: guardBase }, {
+    guard: () => { throw Error('read only') },
+  }), /read only/)
+  assert.equal(await exists(guardBase), false)
+
+  // The parent still exists and other pre-existing entries were not cleaned up.
+  assert.equal(await exists(realParent), true)
+  assert.equal(await exists(occupiedBase), true)
 })

@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({
     const preferences = (function createPreferences(R, storage) {
   const key='branchlight-git:preferences:v1'
   const items=[]
-  const add=(group,key,zh,en,defaultValue,options,help,maxLength)=>items.push({group,key,label:[zh,en],defaultValue,options,help,maxLength})
+  const add=(group,key,zh,en,defaultValue,options,help,maxLength,input)=>items.push({group,key,label:[zh,en],defaultValue,options,help,maxLength,...(input?{input:true}:{})})
   const numbers=(values,zh='',en='')=>values.map(n=>[n,n+zh,n+en])
   const auto=['auto','自动','Automatic']
   const tabs=[['status','状态','Status'],['branches','分支','Branches'],['worktrees','工作树','Worktrees'],['history','历史','History'],['compare','比较','Compare'],['ai','AI 改动','AI changes'],['stashTab','储藏','Stashes'],['pr','PR 与 CI','PR & CI']]
@@ -79,14 +79,26 @@ window.__ModuleLoader__.load({
   add('ai','ciAnalyze','AI 分析 CI 失败','AI CI failure analysis',true)
   add('ai','ciAnalyzePrompt','CI 分析提示词','CI analysis instructions','',null,privacy,2000)
   add('ai','excludePatterns','额外排除的敏感文件','Additional sensitive file exclusions','',null,['仅过滤提交和 PR 差异及统计，不过滤提交标题或 CI 日志。用换行或逗号分隔，例如 *.csv, private/*。内置过滤始终开启。','Filters commit and PR diffs and stats, not commit titles or CI logs. Separate by newline or comma, e.g. *.csv, private/*. Built-in filters always apply.'],1000)
+  add('pr','prScope','PR 默认查看范围','Default PR view','branch',[['branch','当前分支','This branch'],['all','全部打开的 PR / MR','All open']])
+  add('pr','prCreationMode','PR 默认创建方式','Default PR creation mode','ready',[['ready','正式创建','Ready for review'],['draft','草稿','Draft']])
+  add('pr','prBase','PR 优先目标分支','Preferred PR base branch','auto',[auto,'main','master','develop'].map(v=>Array.isArray(v)?v:[v,v,v]),['平台提供该分支且它不是当前分支时优先选中，否则回退到平台默认分支。','Selects this base when the platform offers it and it is not the current branch; otherwise falls back to the platform default.'])
+  add('pr','prBaseCustom','自定义 PR 目标分支','Custom PR base branch','',null,['填写完整分支名后优先于上方选择；留空则不使用。仅当平台提供该分支时生效。','Enter a full branch name to prefer over the selection above; leave blank to ignore. Used only when the platform offers it.'],120,true)
+  add('pr','prRemote','PR 默认远程仓库','Default PR remote','auto',[auto,['origin','优先 origin','Prefer origin'],['upstream','优先当前分支的上游','Prefer tracking remote']],['仅在远程存在时优先生效；不会自动推送或创建 PR。','Used only when that remote exists. Never pushes or creates a PR automatically.'])
+  add('pr','prExpandFailures','默认展开 CI 失败详情','Expand failed CI checks by default',true)
+  add('worktree','wtNamePrefix','工作树名称前缀','Worktree name prefix','',null,['创建时自动加在输入名称之前。前缀须以小写字母开头，仅使用小写字母、数字和短横线，最长 24 个字符；前缀与名称合计最长 48 个字符。留空则不添加。','Prepended to the entered name when creating a worktree. Start with a lowercase letter and use only lowercase letters, digits and hyphens, up to 24 characters; prefix plus name must be at most 48 characters. Leave blank for no prefix.'],24,true)
+  add('worktree','wtPromptSwitch','创建工作树后提示切换','Offer to switch after creating a worktree',true,null,['创建完成后显示切换提示，仍需要点击并确认，不会自动切换会话目录。','Shows a switch option after creation. It still requires a click and confirmation and never changes the session directory automatically.'])
+  add('worktree','wtSizeWarningMb','工作树空间预警阈值','Worktree size warning threshold',2048,[[0,'关闭','Off'],[512,'512 MB','512 MB'],[1024,'1 GB','1 GB'],[2048,'2 GB','2 GB'],[5120,'5 GB','5 GB'],[10240,'10 GB','10 GB']],['扫描空间后，单个工作树的估算大小达到阈值时显示提醒；不会自动清理任何目录。','After scanning, flags each worktree whose estimated size reaches this threshold. Never cleans directories automatically.'])
+  add('worktree','wtDefaultDir','默认工作树存放目录','Default worktree directory','',null,['留空使用主工作树旁的 <主树>.worktrees。可填写绝对路径，且不能是根目录或位于主工作树、其他已登记工作树内。父目录和目录本身（若已存在）必须是真实普通目录，不能是符号链接；需要完全访问权限，首次创建时才生成目录。','Leave blank for <main>.worktrees beside the main checkout. Use an absolute path that is not a root and is not inside the main tree or another registered worktree. The parent, and the directory itself if it already exists, must be a real regular directory and not a symlink. Requires full access; created only on first use.'],512,true)
 
   const defaults=Object.freeze(Object.fromEntries(items.map(i=>[i.key,i.defaultValue])))
   const listeners=new Set()
+  const exportFormat='branchlight-git-preferences'
   function valid(item,v){
     if(item.key==='tabLayout'){
       if(!Array.isArray(v)||v.length!==tabs.length||!v.includes('status'))return false
       return tabs.every(([id])=>v.includes(id)||v.includes('-'+id))
     }
+    if(item.key==='wtNamePrefix')return typeof v==='string'&&v.length<=24&&!v.includes('\0')&&(v===''||/^[a-z][a-z0-9-]*$/.test(v))
     if(item.options)return item.options.some(([x])=>x===v)
     if(item.maxLength)return typeof v==='string'&&v.length<=item.maxLength&&!v.includes('\0')
     return typeof v==='boolean'
@@ -104,13 +116,43 @@ window.__ModuleLoader__.load({
     const values=get()
     for(const [name,value] of Object.entries(patch)){
       const item=items.find(i=>i.key===name)
-      if(!item||!valid(item,value))throw Error('Invalid preference')
+      if(!item||!valid(item,value))throw Object.assign(Error('Invalid preference'),{code:'INVALID_PREFERENCE',key:name})
       values[name]=value
     }
     ;(storage??localStorage).setItem(key,JSON.stringify(values))
     notify()
   }
   function reset(group){save(Object.fromEntries(items.filter(i=>i.group===group).map(i=>[i.key,i.defaultValue])))}
+  function exportData(){
+    return JSON.stringify({format:exportFormat,version:1,exportedAt:new Date().toISOString(),preferences:get()},null,2)+'\n'
+  }
+  function parseImport(input){
+    if(typeof input==='string'&&input.length>200000)throw Object.assign(Error('Preference file too large'),{code:'IMPORT_TOO_LARGE'})
+    let doc=input
+    try{if(typeof input==='string')doc=JSON.parse(input)}catch{throw Object.assign(Error('Invalid preference file'),{code:'IMPORT_INVALID'})}
+    if(!doc||typeof doc!=='object'||Array.isArray(doc)||doc.format!==exportFormat)throw Object.assign(Error('Invalid preference file'),{code:'IMPORT_INVALID'})
+    if(doc.version!==1)throw Object.assign(Error('Unsupported preference version'),{code:'IMPORT_VERSION',version:doc.version})
+    if(!doc.preferences||typeof doc.preferences!=='object'||Array.isArray(doc.preferences))throw Object.assign(Error('Invalid preference file'),{code:'IMPORT_INVALID'})
+    const values={...defaults},count=Object.keys(doc.preferences).length
+    for(const [name,value] of Object.entries(doc.preferences)){
+      const item=items.find(i=>i.key===name)
+      if(!item||!valid(item,value))throw Object.assign(Error('Unknown or invalid preference'),{code:'IMPORT_PREFERENCE',key:name})
+      values[name]=value
+    }
+    return {values,count}
+  }
+  function importData(input){
+    const {values,count}=parseImport(input)
+    ;(storage??localStorage).setItem(key,JSON.stringify(values))
+    notify()
+    return {count}
+  }
+  function resetAll(){
+    const values={...defaults}
+    ;(storage??localStorage).setItem(key,JSON.stringify(values))
+    notify()
+    return values
+  }
   function onStorage(event){if(event.key===key||event.key===null)notify()}
   function useValues(){
     const [values,set]=R.useState(R.useMemo(get,[]))
@@ -122,7 +164,7 @@ window.__ModuleLoader__.load({
     },[])
     return values
   }
-  return {items,defaults,get,save,reset,useValues,tabs}
+  return {items,defaults,get,save,reset,resetAll,exportData,parseImport,importData,useValues,tabs}
 })(R)
     const settings = (function createSettings(R, accounts, preferences) {
   const h=R.createElement
@@ -137,6 +179,9 @@ window.__ModuleLoader__.load({
     refresh:['M20 11a8 8 0 0 0-14.5-4.2L4 9','M4 4v5h5','M4 13a8 8 0 0 0 14.5 4.2L20 15','M20 20v-5h-5'],
     git:['M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M6 7v14','M6 9c0 3 3 5 7 5h5','M18 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 16v5'],
     ai:['M12 3l1.8 4.6L18 9.5l-4.2 1.9L12 16l-1.8-4.6L6 9.5l4.2-1.9L12 3z','M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z'],
+    pr:['M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M6 7v14','M18 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4','M18 7v10','M8 6h8'],
+    worktree:['M12 3v5','M6 8h12','M6 8v3','M12 8v3','M18 8v3','M6 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6','M18 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6','M12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+    data:['M4 7c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3z','M4 7v10c0 2 3.6 3 8 3s8-1 8-3V7','M4 12c0 2 3.6 3 8 3s8-1 8-3'],
   }
   const labels={
     githubConnected:['GitHub 已连接','GitHub connected'],
@@ -206,6 +251,9 @@ window.__ModuleLoader__.load({
     categoryRefresh:['自动刷新','Auto refresh'],
     categoryGit:['提交与同步','Commit & sync'],
     categoryAi:['AI 助手','AI assistant'],
+    categoryPr:['PR 与协作','PR & collaboration'],
+    categoryWorktree:['工作树','Worktrees'],
+    categoryData:['数据管理','Data management'],
     categoryBasicDesc:['新仓库的默认分支与默认 Git 署名。','Default branch and Git identity for new repositories.'],
     categoryAccountsDesc:['管理本机账号、登录方式与凭据。','Manage local accounts, sign-in methods and credentials.'],
     categoryEnvironmentDesc:['检查本机 Git 与凭据管理器。','Inspect local Git and Git Credential Manager.'],
@@ -213,6 +261,9 @@ window.__ModuleLoader__.load({
     categoryRefreshDesc:['工作台、右侧审查面板与 Git 标签改动检测的自动刷新开关和间隔。','Auto-refresh switches and intervals for the workbench, review panel and Git tab change detection.'],
     categoryGitDesc:['合并、储藏、推送、提交与比较的默认选择，以及提交说明模板。','Preferred merge, stash, push, commit and comparison defaults, plus the commit message template.'],
     categoryAiDesc:['AI 生成提交说明、PR 文案与 CI 失败分析的开关、输出语言、提示词及敏感文件排除规则。','Toggles, output language, instructions and sensitive-file exclusions for AI commit messages, PR drafts and CI analysis.'],
+    categoryPrDesc:['PR 列表范围、创建方式、目标分支、远程仓库与 CI 详情显示。','PR list scope, creation mode, base branch, remote and CI detail display.'],
+    categoryWorktreeDesc:['创建工作树的名称、完成后提示、空间预警与默认存放目录。','Worktree names, post-create prompt, size warnings and default storage directory.'],
+    categoryDataDesc:['导出或导入本机偏好，以及恢复全部默认设置。不包含账号、凭据或 Git 全局配置。','Export or import local preferences and reset all defaults. Accounts, credentials and global Git config are not included.'],
     settingsCategories:['设置分类','Settings categories'],
     settingsSearch:['搜索全部设置…','Search all settings…'],
     settingsSearchLabel:['搜索设置','Search settings'],
@@ -232,10 +283,36 @@ window.__ModuleLoader__.load({
     refreshAccounts:['刷新账号列表','Refresh accounts'],
     accountsRefreshed:['账号信息已刷新。','Accounts refreshed.'],
     credentialManagerOpened:['已打开 Windows 凭据管理器。','Windows Credential Manager opened.'],
-    resetConfirm:['恢复本分类默认值会清空其中的提示词、模板或排除规则等自定义内容，且无法撤销。','Resetting this category clears custom prompts, templates or exclusion rules and cannot be undone.'],
+    resetConfirm:['恢复本分类默认值会重置该分类中的自定义内容（如模板、提示词、排除规则、自定义目标分支、名称前缀或默认目录），且无法撤销。','Resetting this category replaces its custom values (such as templates, prompts, exclusions, a custom base branch, name prefix or default directory) and cannot be undone.'],
     resetConfirmAction:['确认恢复默认值','Confirm reset'],
+    preferenceInvalid:['无法保存「{label}」：内容不符合输入说明，请按说明检查后重试。','Could not save “{label}”: the value does not match its guidance. Check it and try again.'],
     tabUp:['上移','Move up'],tabDown:['下移','Move down'],
     resetConfirmLabel:['确认恢复本分类默认值','Confirm category reset'],
+    dataExportTitle:['导出偏好设置','Export preferences'],
+    dataExportHelp:['下载当前全部枝光 Git 偏好的 JSON 文件。文件以明文包含模板、提示词和排除规则；不包含账号、访问令牌或 Git 全局配置。请妥善保管导出文件。','Download a JSON file of all Branchlight Git preferences. It contains templates, prompts and exclusion rules in plain text; accounts, access tokens and global Git settings are not included. Keep exported files private.'],
+    exportPreferences:['导出 JSON','Export JSON'],
+    exportDone:['偏好设置已导出。','Preferences exported.'],
+    exportFailed:['无法导出偏好设置，请检查浏览器下载能力。','Could not export preferences. Check browser download support.'],
+    dataImportTitle:['导入偏好设置','Import preferences'],
+    dataImportHelp:['选择之前导出的 JSON 文件。先校验内容，确认后才会替换当前全部偏好；文件缺失的键会恢复默认值。不会导入账号、凭据或修改 Git 全局配置。','Choose a previously exported JSON file. It is validated first and replaces all current preferences only after confirmation; missing keys return to defaults. Accounts, credentials and global Git settings are untouched.'],
+    importPreferences:['选择 JSON 文件','Choose JSON file'],
+    importPending:['将导入 {count} 项偏好并替换当前全部偏好。现有自定义模板、提示词、标签排列等会被替换，缺失项会恢复默认值。','{count} preferences will be imported, replacing all current preferences. Existing custom templates, prompts, tab layout and other settings will be replaced; missing keys return to defaults.'],
+    importPendingFile:['已选择文件：{file}','Selected file: {file}'],
+    importConfirm:['确认导入并替换','Import and replace'],
+    importDone:['已导入 {count} 项偏好。','Imported {count} preferences.'],
+    importInvalid:['导入文件格式或偏好值无效，未修改任何设置。','The import file format or a preference value is invalid. No settings were changed.'],
+    importTooLarge:['导入文件过大（上限约 200 KB），未修改任何设置。','The import file is too large (limit about 200 KB). No settings were changed.'],
+    importVersion:['不支持此导入文件的版本（{version}），当前仅支持版本 1。未修改任何设置。','Import file version {version} is not supported; only version 1 is supported. No settings were changed.'],
+    importPreferenceInvalid:['导入文件中「{label}」的值无效，未修改任何设置。','The value for “{label}” in the import file is invalid. No settings were changed.'],
+    importReadFailed:['无法读取导入文件，未修改任何设置。','Could not read the import file. No settings were changed.'],
+    importWriteFailed:['保存导入的偏好失败，未确认写入成功。','Failed to save imported preferences.'],
+    dataResetTitle:['恢复全部默认设置','Reset all preferences'],
+    dataResetHelp:['将所有枝光 Git 偏好恢复为默认值，包括模板、提示词、排除规则、标签排列、自动刷新间隔、PR 默认选项、工作树名称前缀与默认存放目录。账号、凭据、Git 全局配置及仓库数据不受影响。无法撤销。','Restores every Branchlight Git preference to its default, including templates, prompts, exclusions, tab layout, refresh intervals, PR defaults, and the worktree name prefix and default directory. Accounts, credentials, global Git configuration and repository data are unaffected. This cannot be undone.'],
+    resetAllPreferences:['恢复全部默认值','Reset all defaults'],
+    resetAllConfirm:['确认恢复全部默认设置？模板、提示词、排除规则、PR 默认选项、工作树名称前缀与默认存放目录等都会回到初始值，此操作无法撤销。','Reset all preferences? Templates, prompts, exclusions, PR defaults, the worktree name prefix and default directory, and other settings return to their initial values. This cannot be undone.'],
+    resetAllConfirmAction:['确认恢复全部默认值','Confirm reset all'],
+    resetAllDone:['全部偏好已恢复默认值。','All preferences restored to defaults.'],
+    wtDirInvalidSetting:['目录格式看起来无效：请填写绝对路径，且不能是根目录。工作树页会停用新创建并显示提醒，直到路径修正。','This directory looks invalid: enter an absolute path that is not a root directory. New worktree creation will stay disabled with a warning until fixed.'],
   }
   const settingsCss=`
     .acgit .accountCard{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
@@ -294,6 +371,11 @@ window.__ModuleLoader__.load({
     .acgit .gscPrefHelp{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
     .acgit .gscSelect{width:100%;max-width:100%;min-height:36px;padding:8px 10px;font:inherit;font-size:13px;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:9px;cursor:pointer}
     .acgit .gscTextarea{display:block;width:100%;min-height:76px;padding:9px 11px;font:inherit;font-size:13px;line-height:1.6;border-radius:10px;border:1px solid var(--line);background:var(--soft);resize:vertical}
+    .acgit .gscTextInput{display:block;width:100%;height:38px;padding:8px 11px;font:inherit;font-size:13px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
+    .acgit .gscDataActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+    .acgit .gscDataActions button.gscDangerButton{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 38%,var(--line));background:color-mix(in srgb,var(--bad) 6%,transparent);font-weight:600}
+    .acgit .gscFileInput{display:block;width:100%;max-width:420px;padding:7px 9px;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--dsw-alias-label-secondary);cursor:pointer}
+    .acgit .gscFileInput::file-selector-button{margin-right:9px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}
     .acgit .gscSecretHint{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}
     .acgit .gscSecretHint::before{content:'ⓘ';flex:none;font-size:11px;line-height:1.6;opacity:.85}
     .acgit .gscSwitch{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary);user-select:none}
@@ -345,6 +427,9 @@ window.__ModuleLoader__.load({
     {id:'refresh',labelKey:'categoryRefresh',descKey:'categoryRefreshDesc'},
     {id:'git',labelKey:'categoryGit',descKey:'categoryGitDesc'},
     {id:'ai',labelKey:'categoryAi',descKey:'categoryAiDesc'},
+    {id:'pr',labelKey:'categoryPr',descKey:'categoryPrDesc'},
+    {id:'worktree',labelKey:'categoryWorktree',descKey:'categoryWorktreeDesc'},
+    {id:'data',labelKey:'categoryData',descKey:'categoryDataDesc'},
   ]
   const knownGroups=categoryDefs.map(category=>category.id)
   const extraGroups=[...new Set(prefItems.map(item=>item.group).filter(group=>!knownGroups.includes(group)))]
@@ -356,7 +441,8 @@ window.__ModuleLoader__.load({
     try{activeLocale=ctx.locale.getLocale()?.active||'zh'}catch{}
     const langIndex=String(activeLocale).toLowerCase().startsWith('en')?1:0
     const signature=readJSON(globalSignatureKey,{name:'',email:''})
-    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null,category:'all',search:'',confirmReset:''})
+    const [state,set]=R.useReducer((a,b)=>({...a,...b}),{profiles:[],accounts:[],available:false,activeProfile:readJSON(globalDefaultKey,''),signatureName:signature?.name||'',signatureEmail:signature?.email||'',provider:'github',username:'',email:'',host:'github.com',token:'',adding:false,busy:false,error:'',notice:'',defaultBranch:'',environment:null,category:'all',search:'',confirmReset:'',confirmResetAll:false,pendingImport:null})
+    const importRequest=R.useRef(0)
     const storedPreferences=usePreferenceValues()
     const stored=storedPreferences&&typeof storedPreferences==='object'&&!Array.isArray(storedPreferences)?storedPreferences:{}
     const preferenceValues={...prefDefaults,...stored}
@@ -455,26 +541,97 @@ window.__ModuleLoader__.load({
       const zh=option[1],en=option[2]
       return (langIndex===1?en:zh)||zh||en||String(option[0])
     }
+    const preferenceErrorMessage=error=>{
+      if(error?.code==='INVALID_PREFERENCE'){
+        const item=prefItems.find(entry=>entry.key===error.key)
+        return t('preferenceInvalid',{label:item?(pick(item.label)||item.key):String(error.key||'')})
+      }
+      return error?.message||String(error)
+    }
+    const importErrorMessage=error=>{
+      if(error?.code==='IMPORT_TOO_LARGE')return t('importTooLarge')
+      if(error?.code==='IMPORT_VERSION')return t('importVersion',{version:String(error.version)})
+      if(error?.code==='IMPORT_PREFERENCE'){
+        const item=prefItems.find(entry=>entry.key===error.key)
+        return t('importPreferenceInvalid',{label:item?(pick(item.label)||item.key):String(error.key||'')})
+      }
+      return t('importInvalid')
+    }
     const savePreference=(key,value)=>{
       if(typeof prefSource.save!=='function'){set({error:t('preferencesUnavailable'),notice:''});return}
       try{
         const result=prefSource.save({[key]:value})
-        if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:''}))
-        if(state.error||state.notice||state.confirmReset)set({error:'',notice:'',confirmReset:''})
-      }catch(error){set({error:error?.message||String(error),notice:''})}
+        if(result&&typeof result.catch==='function')result.catch(error=>set({error:preferenceErrorMessage(error),notice:''}))
+        if(state.error||state.notice||state.confirmReset||state.confirmResetAll||state.pendingImport)set({error:'',notice:'',confirmReset:'',confirmResetAll:false,pendingImport:null})
+      }catch(error){set({error:preferenceErrorMessage(error),notice:''})}
     }
     const resetCategoryPreferences=group=>{
       if(typeof prefSource.reset!=='function'){set({error:t('preferencesUnavailable'),notice:'',confirmReset:''});return}
       try{
         const result=prefSource.reset(group)
         if(result&&typeof result.catch==='function')result.catch(error=>set({error:error?.message||String(error),notice:'',confirmReset:''}))
-        set({error:'',notice:t('preferencesReset'),confirmReset:''})
-      }catch(error){set({error:error?.message||String(error),notice:'',confirmReset:''})}
+        set({error:'',notice:t('preferencesReset'),confirmReset:'',confirmResetAll:false,pendingImport:null})
+      }catch(error){set({error:error?.message||String(error),notice:'',confirmReset:'',confirmResetAll:false,pendingImport:null})}
     }
     const resetNeedsConfirm=group=>prefItems.some(item=>item.group===group&&item.maxLength)
     const requestReset=group=>{
       if(resetNeedsConfirm(group))set({confirmReset:state.confirmReset===group?'':group,error:'',notice:''})
       else resetCategoryPreferences(group)
+    }
+    const exportPreferences=()=>{
+      try{
+        if(typeof prefSource.exportData!=='function')throw Error(t('preferencesUnavailable'))
+        if(typeof Blob==='undefined'||typeof URL==='undefined'||typeof URL.createObjectURL!=='function'||typeof document==='undefined'||typeof document.createElement!=='function')throw Error(t('exportFailed'))
+        const text=prefSource.exportData()
+        const url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+        const link=document.createElement('a')
+        link.href=url
+        link.download='branchlight-git-preferences-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
+        try{
+          if(typeof document.body?.appendChild==='function')document.body.appendChild(link)
+          if(typeof link.click!=='function')throw Error(t('exportFailed'))
+          link.click()
+        }finally{
+          if(typeof link.remove==='function')link.remove()
+          if(typeof URL.revokeObjectURL==='function')URL.revokeObjectURL(url)
+        }
+        set({error:'',notice:t('exportDone'),confirmReset:'',confirmResetAll:false,pendingImport:null})
+      }catch(error){set({error:error?.message||t('exportFailed'),notice:''})}
+    }
+    const handleImportFile=async event=>{
+      const file=event?.target?.files?.[0]
+      if(!file)return
+      const requestId=++importRequest.current
+      try{
+        if(typeof prefSource.parseImport!=='function'||typeof prefSource.importData!=='function'){set({error:t('preferencesUnavailable'),notice:'',pendingImport:null});return}
+        if(Number(file.size)>200000){set({error:t('importTooLarge'),notice:'',pendingImport:null});return}
+        let text
+        try{text=await file.text()}catch{
+          if(requestId===importRequest.current)set({error:t('importReadFailed'),notice:'',pendingImport:null})
+          return
+        }
+        if(requestId!==importRequest.current)return
+        try{
+          const parsed=prefSource.parseImport(text)
+          set({pendingImport:{text,count:parsed?.count??0,fileName:file.name||''},error:'',notice:'',confirmReset:'',confirmResetAll:false})
+        }catch(error){set({error:importErrorMessage(error),notice:'',pendingImport:null})}
+      }finally{if(requestId===importRequest.current){try{event.target.value=''}catch{}}}
+    }
+    const confirmImport=()=>{
+      if(!state.pendingImport)return
+      try{
+        const result=prefSource.importData(state.pendingImport.text)
+        set({pendingImport:null,confirmReset:'',confirmResetAll:false,error:'',notice:t('importDone',{count:result?.count??state.pendingImport.count})})
+      }catch{set({pendingImport:null,error:t('importWriteFailed'),notice:''})}
+    }
+    const cancelImport=()=>set({pendingImport:null,error:'',notice:''})
+    const requestResetAll=()=>set({confirmResetAll:!state.confirmResetAll,confirmReset:'',pendingImport:null,error:'',notice:''})
+    const resetAllPreferences=()=>{
+      try{
+        if(typeof prefSource.resetAll!=='function')throw Error(t('preferencesUnavailable'))
+        prefSource.resetAll()
+        set({confirmResetAll:false,confirmReset:'',pendingImport:null,error:'',notice:t('resetAllDone')})
+      }catch(error){set({error:error?.message||t('preferencesUnavailable'),notice:''})}
     }
     const renderPreferenceRow=item=>{
       const labelText=pick(item.label)||item.key
@@ -513,6 +670,14 @@ window.__ModuleLoader__.load({
           h('span',{className:'gscSwitchTrack','aria-hidden':'true'},h('span',{className:'gscSwitchThumb'})),
           h('span',{className:'gscSwitchText'},checked?t('enabled'):t('disabled'))
         )
+      }else if(item.input){
+        const attrs={type:'text',id:domId,className:'gscTextInput','data-preference':item.key,'aria-label':labelText,value:value===undefined||value===null?'':String(value),autoComplete:'off',spellCheck:false,onChange:event=>savePreference(item.key,event.target.value)}
+        if(Number.isFinite(item.maxLength)&&item.maxLength>0)attrs.maxLength=item.maxLength
+        control=h('input',attrs)
+        if(item.key==='wtDefaultDir'&&typeof value==='string'&&value.trim()){
+          const dir=value.trim(),invalid=!/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(dir)||/^(?:[A-Za-z]:[\\/]?|\/|\\\\[^\\/]+\\[^\\/]+[\\/]?)$/.test(dir)
+          if(invalid)hint=h('p',{className:'gscPrefHelp bad'},t('wtDirInvalidSetting'))
+        }
       }else{
         const text=value===undefined||value===null?'':String(value)
         const attrs={id:domId,className:'gscTextarea','data-preference':item.key,'aria-label':labelText,value:text,rows:3,spellCheck:false,onChange:event=>savePreference(item.key,event.target.value)}
@@ -577,6 +742,27 @@ window.__ModuleLoader__.load({
         h('div',{className:'row'},h('strong',null,t('gitVersion')),h('span',{className:state.environment.git.available?'ok':'bad'},state.environment.git.available?t('available'):t('unavailable')),h('code',null,state.environment.git.version||t('unknownVersion'))),
         h('div',{className:'row'},h('strong',null,t('gcmVersion')),h('span',{className:state.environment.credentialManager.available?'ok':'bad'},state.environment.credentialManager.available?t('available'):t('unavailable')),h('code',null,state.environment.credentialManager.version||t('unknownVersion'))),
         h('div',{className:'row'},h('strong',null,t('platform')),h('code',null,state.environment.platform))))
+    const renderDataExport=()=>h('section',{key:'section:dataExport','data-section':'dataExport'},
+      h('strong',null,t('dataExportTitle')),h('p',{className:'sub'},t('dataExportHelp')),
+      h('div',{className:'gscDataActions'},btn(t('exportPreferences'),exportPreferences,false,'active')))
+    const renderDataImport=()=>h('section',{key:'section:dataImport','data-section':'dataImport'},
+      h('strong',null,t('dataImportTitle')),h('p',{className:'sub'},t('dataImportHelp')),
+      h('input',{type:'file',className:'gscFileInput',accept:'.json,application/json','aria-label':t('importPreferences'),'data-settings-import':'true',onChange:handleImportFile}),
+      state.pendingImport&&h('div',{className:'gscConfirm',role:'group','aria-label':t('dataImportTitle'),'data-settings-import-confirm':'true'},
+        state.pendingImport.fileName&&h('p',{className:'sub'},t('importPendingFile',{file:state.pendingImport.fileName})),
+        h('p',{className:'gscConfirmText'},t('importPending',{count:state.pendingImport.count})),
+        h('div',{className:'gscConfirmActions'},
+          h('button',{type:'button',className:'gscConfirmOk','data-settings-import-confirm-button':'true',onClick:confirmImport},t('importConfirm')),
+          h('button',{type:'button','data-settings-import-cancel':'true',onClick:cancelImport},t('cancel')))))
+    const renderDataReset=()=>h('section',{key:'section:dataReset','data-section':'dataReset'},
+      h('strong',null,t('dataResetTitle')),h('p',{className:'sub'},t('dataResetHelp')),
+      h('div',{className:'gscDataActions'},
+        h('button',{type:'button',className:'gscDangerButton','data-settings-reset-all':'true',onClick:requestResetAll},t('resetAllPreferences'))),
+      state.confirmResetAll&&h('div',{className:'gscConfirm',role:'group','aria-label':t('resetAllConfirmAction'),'data-settings-reset-all-confirm':'true'},
+        h('p',{className:'gscConfirmText'},t('resetAllConfirm')),
+        h('div',{className:'gscConfirmActions'},
+          h('button',{type:'button',className:'gscConfirmOk','data-settings-reset-all-confirm-button':'true',onClick:resetAllPreferences},t('resetAllConfirmAction')),
+          h('button',{type:'button','data-settings-reset-all-cancel':'true',onClick:()=>set({confirmResetAll:false})},t('cancel')))))
     const sectionDefs={
       basic:[
         {id:'defaultBranch',labels:['defaultBranchName','defaultBranchNameHelp','defaultBranchNamePlaceholder','saveDefaultBranch','defaultBranchSaved'],render:renderDefaultBranch},
@@ -589,6 +775,11 @@ window.__ModuleLoader__.load({
       ],
       environment:[
         {id:'diagnostics',labels:['environmentDiagnostics','environmentDiagnosticsHelp','runDiagnostics','gitVersion','gcmVersion','available','unavailable','unknownVersion','platform'],render:renderEnvironment},
+      ],
+      data:[
+        {id:'dataExport',labels:['dataExportTitle','dataExportHelp','exportPreferences','exportDone','exportFailed'],render:renderDataExport},
+        {id:'dataImport',labels:['dataImportTitle','dataImportHelp','importPreferences','importPending','importConfirm','importDone','importInvalid','importReadFailed','importWriteFailed'],render:renderDataImport},
+        {id:'dataReset',labels:['dataResetTitle','dataResetHelp','resetAllPreferences','resetAllConfirm','resetAllConfirmAction','resetAllDone'],render:renderDataReset},
       ],
     }
 
@@ -814,11 +1005,21 @@ window.__ModuleLoader__.load({
       wtReload:['刷新工作树','Refresh worktrees'],wtNone:['当前仓库还没有其他工作树。','This repository has no worktrees yet.'],
       wtCurrent:['当前仓库','Current'],wtBound:['已绑定 {count} 个会话','{count} session(s) bound'],wtLocked:['已锁定','Locked'],wtMissing:['目录缺失','Missing'],wtDirty:['有未提交改动','Uncommitted changes'],wtPartial:['占用统计不完整','Size scan incomplete'],wtDetached:['分离 HEAD','Detached HEAD'],wtAhead:['领先主树 {count} 个提交','{count} commit(s) ahead of main tree'],
       wtCreateTitle:['新建工作树','New worktree'],wtName:['新分支名','New branch name'],wtNamePlaceholder:['例如 feature-login','e.g. feature-login'],
+      wtPrefix:['名称前缀','Name prefix'],wtFinalName:['最终分支名','Final branch name'],
+      wtPrefixInvalid:['名称前缀格式不正确：需以小写字母开头，仅含小写字母、数字和短横线。请到通用设置中修改或清空前缀。','Invalid name prefix: start with a lowercase letter and use only lowercase letters, digits and hyphens. Edit or clear it in Settings.'],
+      wtDirInvalid:['默认工作树存放目录无效：需为绝对路径，且不能是根目录。当前不会使用该目录，也无法创建新工作树。请到通用设置中修改或清空。','The default worktree directory is invalid: use an absolute path that is not a root directory. It will not be used and new worktrees cannot be created until you fix or clear it in Settings.'],
+      wtDirMissingParent:['工作树存放目录的父目录必须已存在且为普通目录，请检查或修改默认目录。','The parent of the worktree directory must already exist and be a regular directory. Check or change the default directory.'],
+      wtDirSymlink:['工作树存放目录及其父目录不能是符号链接，实际路径必须与请求路径一致。','The worktree directory and its parent cannot be symbolic links, and the resolved path must match the requested path.'],
+      wtDirOverlap:['工作树存放目录不能等于或位于主工作树或已登记的工作树内。','The worktree directory cannot be the same as or inside the main tree or another registered worktree.'],
+      wtDirUnavailable:['工作树存放目录不可用：必须是普通目录且不能是符号链接。','The worktree directory is unavailable: it must be a regular directory and not a symbolic link.'],
+      wtDirCreateFailed:['无法创建工作树存放目录，请检查父目录是否存在及写入权限。','Could not create the worktree directory. Check that its parent exists and is writable.'],
       wtNameRule:['分支名需以小写字母开头，仅含小写字母、数字和短横线，最长 48 个字符。','Start with a lowercase letter; use only lowercase letters, digits and hyphens, up to 48 characters.'],
       wtNameInvalid:['分支名格式不正确：需以小写字母开头，仅含小写字母、数字和短横线，且不超过 48 个字符。','Invalid branch name: start with a lowercase letter, use only lowercase letters, digits and hyphens, and keep it within 48 characters.'],
       wtCreatePath:['将创建到 ','Will be created at '],
       wtCreateHint:['基于当前 HEAD 创建新分支和新工作树，不会切换当前工作树或分支。','Creates a new branch and worktree from the current HEAD without switching the current worktree or branch.'],
       wtCreate:['创建工作树','Create worktree'],wtCreateDone:['工作树已创建','Worktree created'],
+      wtPromptTitle:['工作树已创建','Worktree created'],wtPromptSwitch:['已创建 {branch}，现在切换过去吗？','Created {branch}. Switch to it now?'],wtPromptAction:['切换到该工作树','Switch to that worktree'],wtPromptDismiss:['暂不需要','Not now'],
+      wtSizeOver:['达到空间预警阈值','At size warning threshold'],wtSizeSummary:['{count} 个工作树达到空间预警阈值','{count} worktree(s) at size warning threshold'],
       wtSwitch:['切换到此工作树','Switch to this worktree'],wtSwitchDone:['已切换工作树','Switched worktree'],
       wtSwitchHint:['切换后当前会话的目录会改为目标工作树的根目录（即使此前是从父工作区中选中的子仓库），并回到状态页重新加载仓库信息。仅在本会话空闲时可用；已有进程不会被终止。','After switching, this session’s directory becomes the target worktree root (even if a sub-repository was previously selected from a parent workspace), and the workbench reloads on Status. Available only while this session is idle; running processes are left untouched.'],
       wtSwitchIdle:['当前会话正在处理中或等待交互，请完成后再切换工作树。','This session is busy or waiting for an interaction. Finish it before switching worktrees.'],
@@ -831,6 +1032,13 @@ window.__ModuleLoader__.load({
       wtBlocked:['当前不可用：','Unavailable: '],wtFullRequired:['当前权限只能查看工作树列表，无法执行此操作。','The current permission only allows viewing worktrees.']
     }
     const wtMessages=new Map(Object.keys(labels).filter(key=>key.startsWith('wtReason')).map(key=>[labels[key][0],key]))
+    const wtDirectoryMessages=new Map([
+      ['工作树存放目录必须是绝对路径。','wtDirInvalid'],['工作树存放目录不能是根目录。','wtDirInvalid'],['工作树存放目录无效。','wtDirInvalid'],
+      ['工作树存放目录的父目录必须存在且为普通目录。','wtDirMissingParent'],['工作树存放目录的父目录不能是符号链接，且实际路径必须与请求路径一致。','wtDirSymlink'],
+      ['工作树存放目录不能等于或位于主工作树或已登记的工作树内。','wtDirOverlap'],
+      ['工作树专属目录不可用。','wtDirUnavailable'],['工作树专属目录不可用：必须是普通目录且不能是符号链接。','wtDirUnavailable'],['工作树专属目录不可用：实际路径必须与请求路径一致。','wtDirUnavailable'],
+      ['无法创建工作树专属目录。','wtDirCreateFailed'],
+    ])
     // Match the owning scrollport, not the slot wrappers or the number of docks.
     const gitViewCss = `
       [data-conversation-scroll]:has([data-branchlight-git-view]) > [data-composer-seat]:not(:has([data-approval-key],[data-plan-review-key],[data-question-key],[data-cua-first-use])){display:none!important}
@@ -918,6 +1126,7 @@ window.__ModuleLoader__.load({
       .acgit .meta code,.acgit .ref{padding:1px 8px;border-radius:6px;background:color-mix(in srgb,var(--ink) 13%,transparent);color:color-mix(in srgb,var(--ink) 70%,var(--dsw-alias-label-primary));font-size:12px}
       .acgit .ref{display:inline-flex;align-items:center;gap:5px;font-weight:500;max-width:100%;overflow-wrap:anywhere}.acgit .ref svg{flex:none}.acgit .ref.current{background:color-mix(in srgb,var(--ink) 23%,transparent);color:var(--dsw-alias-label-primary)}
       .acgit .logFoot{text-align:center;margin:20px 0;color:var(--dsw-alias-label-secondary);font-size:13px}.acgit .plain .entry{padding:9px 10px}
+      .acgit .wtPrefixBadge{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--soft);font:12px/1.6 monospace;overflow-wrap:anywhere}.acgit .wtSizeOver{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line));font-weight:600}.acgit .wtSizeAlert{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid color-mix(in srgb,var(--bad) 55%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);font-size:12px;font-weight:600}.acgit .wtPrompt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.acgit .wtPrompt .grow{flex:1;min-width:160px}
       @container gitpage (max-width:520px){.acgit .lane{margin-right:4px}.acgit .subject{font-size:14px}.acgit .entry{column-gap:3px;padding-right:4px}.acgit .meta{gap:4px 7px}.acgit .logTools{gap:6px}}
     `
     // Each occupied lane identifies the next ancestor expected in that column.
@@ -971,9 +1180,22 @@ window.__ModuleLoader__.load({
       if(remotes.includes('origin'))return 'origin'
       return remotes[0]||''
     }
-    function prBaseOptions(overview,current,preferred){
+    function prPreferredRemote(data,pref){
+      const remotes=data?.remotes||[]
+      if(pref==='origin'&&remotes.includes('origin'))return 'origin'
+      if(pref==='upstream'&&data?.upstream){
+        const match=[...remotes].sort((a,b)=>b.length-a.length).find(name=>data.upstream.startsWith(name+'/'))
+        if(match)return match
+      }
+      return ''
+    }
+    function prDefaultRemote(data,prefs){
+      return prPreferredRemote(data,prefs?.prRemote)||prRemoteFor(data,'')
+    }
+    function prBaseOptions(overview,current,preferred,custom){
       const bases=[...new Set([...(overview?.baseBranches||[]),overview?.defaultBranch].filter(Boolean))].filter(name=>name!==current)
-      const base=preferred&&bases.includes(preferred)?preferred:(overview?.defaultBranch&&bases.includes(overview.defaultBranch)?overview.defaultBranch:bases[0]||'')
+      const customName=typeof custom==='string'?custom.trim():''
+      const base=customName&&bases.includes(customName)?customName:preferred&&preferred!=='auto'&&bases.includes(preferred)?preferred:(overview?.defaultBranch&&bases.includes(overview.defaultBranch)?overview.defaultBranch:bases[0]||'')
       return {bases,base}
     }
     const ink=lane=>['#5278df','#39a572','#be79dd','#da8741','#199fae','#d45c85'][lane%6]
@@ -1279,7 +1501,7 @@ window.__ModuleLoader__.load({
         }catch{}
         return prefs.tabLayout.includes(prefs.startTab)?prefs.startTab:'status'
       }
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:prefs.includeUntracked,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:''}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:prefs.includeUntracked,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prModeManual:null,prRemoteManual:null,prBaseManual:null,prDraftManual:null,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:'',wtPrompt:null}
       const [s,set]=R.useReducer((a,b)=>{
         const next={...a,...b}
         if(b.data && (b.data.root!==a.data?.root||!b.data[next.group]?.length))next.group=''
@@ -1302,6 +1524,21 @@ window.__ModuleLoader__.load({
       },[s.tab,s.commit?.hash])
       const data=s.data, busy=s.busy
       const changed=data && !data.empty && ['modified','staged','conflict','untracked'].some(k=>data[k].length)
+      // PR defaults come from preferences; manual choices are remembered per
+      // preference value so changing a preference resets the choice to the new default.
+      const prBasePrefKey=prefs.prBase+'\u0000'+prefs.prBaseCustom
+      const prModeNow=s.prModeManual&&s.prModeManual.pref===prefs.prScope?s.prModeManual.value:prefs.prScope
+      const prDraftNow=s.prDraftManual&&s.prDraftManual.pref===prefs.prCreationMode?s.prDraftManual.value:prefs.prCreationMode==='draft'
+      const prRemoteNow=target=>s.prRemoteManual&&s.prRemoteManual.pref===prefs.prRemote&&(target?.remotes||[]).includes(s.prRemoteManual.name)?s.prRemoteManual.name:prDefaultRemote(target,prefs)
+      const prBaseNow=(overview,current)=>{
+        const options=prBaseOptions(overview,current,prefs.prBase,prefs.prBaseCustom)
+        return s.prBaseManual&&s.prBaseManual.pref===prBasePrefKey&&options.bases.includes(s.prBaseManual.value)?s.prBaseManual.value:options.base
+      }
+      const wtDirRaw=typeof prefs.wtDefaultDir==='string'?prefs.wtDefaultDir.trim():''
+      const wtDirValid=!wtDirRaw||(/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(wtDirRaw)&&!/^(?:[A-Za-z]:[\\/]?|\/|\\\\[^\\/]+\\[^\\/]+[\\/]?)$/.test(wtDirRaw))
+      const wtDirectory=()=>wtDirValid&&wtDirRaw?{directory:wtDirRaw}:{}
+      const wtNamePrefix=typeof prefs.wtNamePrefix==='string'?prefs.wtNamePrefix.trim():''
+      const wtThresholdMb=Number(prefs.wtSizeWarningMb)||0
       const draftSource=()=>data&&!data.empty?(data.staged.length?{kind:'staged',files:data.staged}:prefs.draftSource!=='staged'&&data.modified.length?{kind:'unstaged',files:data.modified}:{kind:'none',files:[]}):{kind:'none',files:[]}
       const availableDraft=()=>draftSource().files.length>0
       const composer=R.useRef(null)
@@ -1315,6 +1552,46 @@ window.__ModuleLoader__.load({
       R.useEffect(()=>setSideBySide(prefs.diffView==='split'),[prefs.diffView])
       R.useEffect(()=>setAutoRefresh(prefs.workbenchRefresh),[prefs.workbenchRefresh])
       R.useEffect(()=>{if(prefs.rememberTab&&data&&!data.empty)try{localStorage.setItem(tabKey,s.tab)}catch{}},[tabKey,prefs.rememberTab,s.tab,data?.root])
+      const prPrefsSnapshot=[prefs.prScope,prefs.prCreationMode,prefs.prBase,prefs.prBaseCustom,prefs.prRemote].join('\u0000')
+      const prPrefsSeen=R.useRef({scope:prefs.prScope,creationMode:prefs.prCreationMode,base:prefs.prBase,baseCustom:prefs.prBaseCustom,remote:prefs.prRemote})
+      R.useEffect(()=>{
+        const seen=prPrefsSeen.current
+        const current={scope:prefs.prScope,creationMode:prefs.prCreationMode,base:prefs.prBase,baseCustom:prefs.prBaseCustom,remote:prefs.prRemote}
+        const changed=Object.keys(current).some(key=>seen[key]!==current[key])
+        if(!changed)return
+        const needsReload=s.tab==='pr'&&(seen.scope!==current.scope||seen.remote!==current.remote)
+        if(needsReload&&(!data?.root||s.ask||lock.current||s.busy))return
+        prPrefsSeen.current=current
+        const patch={}
+        if(seen.scope!==current.scope)patch.prModeManual=null
+        if(seen.remote!==current.remote)patch.prRemoteManual=null
+        if(seen.base!==current.base||seen.baseCustom!==current.baseCustom)patch.prBaseManual=null
+        if(seen.creationMode!==current.creationMode)patch.prDraftManual=null
+        if(Object.keys(patch).length)set(patch)
+        if(s.tab!=='pr'||!data?.root)return
+        const reset={}
+        if(seen.scope!==current.scope)reset.mode=true
+        if(seen.remote!==current.remote)reset.remote=true
+        if(reset.remote){
+          const oldManual=s.prRemoteManual&&s.prRemoteManual.pref===seen.remote&&(data.remotes||[]).includes(s.prRemoteManual.name)?s.prRemoteManual.name:''
+          const oldEffective=oldManual||prDefaultRemote(data,{...prefs,prRemote:seen.remote})
+          if(prDefaultRemote(data,prefs)!==oldEffective)reset.form=true
+        }
+        if(reset.mode||reset.remote)openPr({reset})
+      },[prPrefsSnapshot,s.tab,data?.root,s.ask,s.busy])
+      const wtListedDir=R.useRef('')
+      const wtDirNow=wtDirectory().directory||''
+      R.useEffect(()=>{
+        if(s.tab!=='worktrees'||!data||!s.wt||s.ask||lock.current||s.busy)return
+        if(wtListedDir.current===wtDirNow)return
+        // Mark the attempt before awaiting: a rejected directory must not
+        // retrigger on every busy false -> effect cycle.
+        wtListedDir.current=wtDirNow
+        task(async()=>{
+          const listed=await call({action:'wtList',...wtDirectory()})
+          set({wt:listed,wtScanned:false,wtPrompt:null})
+        })
+      },[prefs.wtDefaultDir,s.tab,s.ask,s.busy,s.wt,data?.root])
       const refreshLock=R.useRef(false)
       const layout=R.useMemo(()=>layoutGraph(s.tab==='history'?s.rows:[]),[s.tab,s.rows])
       const autoPaused=!!(s.ask||s.page||s.menu||s.commit||s.detail||s.aiDetail)
@@ -1374,7 +1651,7 @@ window.__ModuleLoader__.load({
         return r.value
       }
       function wtMessage(text){
-        const key=wtMessages.get(text)
+        const key=wtMessages.get(text)||wtDirectoryMessages.get(text)
         return key?t(key):text
       }
       async function selectHistoryCommit(hash){
@@ -1404,13 +1681,19 @@ window.__ModuleLoader__.load({
         commitRequest.current++
         const next=await call({action:'status'},repo,workspace)
         if(next.empty) tab='status'
-        if(repo!==s.repo||workspace!==s.workspace||next.root!==data?.root){positions.current={};set({...initial,filter:'',repos:s.repos})}
+        const workspaceChanged=repo!==s.repo||workspace!==s.workspace||next.root!==data?.root
+        if(workspaceChanged){positions.current={};set({...initial,filter:'',repos:s.repos})}
         if(data?.head!==next.head||data?.branch!==next.branch||next.merging&&s.amending)set({amending:false,msg:''})
         set({...closed,repo,workspace,data:next,tab,rows:[],more:false,wt:null,wtScanned:false})
         reportChangedCount(next,sessionId)
         writeRepo(sessionId,workspace,repo)
         if(tab==='branches')set({rows:await call({action:tab},repo,workspace)})
-        if(tab==='worktrees')set({wt:await call({action:'wtList'},repo,workspace)})
+        let listedWt=null
+        if(tab==='worktrees'){
+          listedWt=await call({action:'wtList',...wtDirectory()},repo,workspace)
+          wtListedDir.current=wtDirectory().directory||''
+          set({wt:listedWt,wtPrompt:null})
+        }
         if(tab==='history'){
           const page=await call({action:tab,mode:'graph',limit:prefs.historyLimit},repo,workspace)
           set({rows:page.rows,more:page.more})
@@ -1429,14 +1712,17 @@ window.__ModuleLoader__.load({
         }
         if(tab==='pr'){
           set({pr:null})
-          const remote=prRemoteFor(next,s.prRemote)
-          if(!remote){set({prRemote:''});return}
+          const entering=s.tab!=='pr'||workspaceChanged
+          if(entering)set({prModeManual:null,prRemoteManual:null,prBaseManual:null,prDraftManual:null})
+          const mode=entering?prefs.prScope:prModeNow
+          const remote=entering?prDefaultRemote(next,prefs):prRemoteNow(next)
+          if(!remote){set({prRemote:'',prMode:mode});return listedWt}
           const accounts=next.root?reloadLocalAccounts(next.root):null
           const username=accountForRemote(remote,accounts)?.username
-          const overview=await call({action:'prOverview',remote,mode:s.prMode||'branch',...(username?{username}:{})},repo,workspace)
-          const {base}=prBaseOptions(overview,next.branch,s.prBase)
-          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:s.prMode||'branch',prBase:base})
+          const overview=await call({action:'prOverview',remote,mode,...(username?{username}:{})},repo,workspace)
+          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:mode})
         }
+        return listedWt
       }
       const open=()=>task(async()=>{
         const {workspace,repos}=await call({action:'repositories'})
@@ -1448,16 +1734,21 @@ window.__ModuleLoader__.load({
       function openPr(next={}){
         return task(async()=>{
           if(!data?.root)return
-          const remote=next.remote??(s.prRemote||prRemoteFor(data,s.prRemote))
-          const mode=next.mode??s.prMode??'branch'
-          const remoteChanged=!!remote&&remote!==s.prRemote
-          set({pr:null,prRemote:remote,prMode:mode,prResult:null,prAnalysis:null,...(remoteChanged?{prTitleText:'',prBody:'',prDraft:false,prBase:''}:{})})
+          const reset=next.reset||{},resetMode=reset.mode===true,resetRemote=reset.remote===true,resetBase=reset.base===true,resetDraft=reset.draft===true
+          const currentRemote=prRemoteNow(data)
+          const mode=resetMode?prefs.prScope:next.mode??prModeNow
+          const remote=resetRemote?prDefaultRemote(data,prefs):next.remote??currentRemote
+          const remoteChanged=resetRemote?remote!==currentRemote:!!next.remote&&next.remote!==currentRemote
+          const modeManual=resetMode?null:next.mode?{value:next.mode,pref:prefs.prScope}:s.prModeManual
+          const remoteManual=resetRemote?null:next.remote?{name:next.remote,pref:prefs.prRemote}:s.prRemoteManual
+          const resetForm=remoteChanged||resetBase||resetDraft||reset.form===true
+          const clearForm=remoteChanged||reset.form===true||next.clearForm===true
+          set({pr:null,prRemote:remote,prMode:mode,prModeManual:modeManual,prRemoteManual:remoteManual,prResult:null,prAnalysis:null,...(resetForm?{prBaseManual:null,prDraftManual:null}:{}),...(clearForm?{prTitleText:'',prBody:''}:{})})
           if(!remote)return
           const accounts=reloadLocalAccounts(data.root)
           const username=accountForRemote(remote,accounts)?.username
           const overview=await call({action:'prOverview',remote,mode,...(username?{username}:{})})
-          const {base}=prBaseOptions(overview,data.branch,s.prBase)
-          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:mode,prBase:base})
+          set({pr:{...overview,remote,username:username||''},prRemote:remote,prMode:mode})
         })
       }
       function reloadLocalAccounts(root){
@@ -1526,11 +1817,16 @@ window.__ModuleLoader__.load({
         const snapshot=request.snapshot
         if(!snapshot)throw Error(t('retry'))
         if(action==='wtSwitch'&&pendingInteraction)throw Error(t('wtSwitchIdle'))
-        const payload=action==='wtCreate'?{action,name:value,snapshot}:{action,value,snapshot}
+        const directory=typeof request.directory==='string'?request.directory.trim():''
+        const payload=action==='wtCreate'?{action,name:value,snapshot,...(directory?{directory}:{})}:{action,value,snapshot}
         let result
         try {result=await call(payload)} catch(error){
           positions.current.worktrees=0
-          try {set({wt:await call({action:'wtList'}),wtScanned:false})} catch {set({wt:null})}
+          try {
+            const listed=await call({action:'wtList',...wtDirectory()})
+            wtListedDir.current=wtDirectory().directory||''
+            set({wt:listed,wtScanned:false})
+          } catch {set({wt:null})}
           throw error
         }
         if(action==='wtSwitch'){
@@ -1551,7 +1847,11 @@ window.__ModuleLoader__.load({
         positions.current.worktrees=0
         set({notice:t(action==='wtCreate'?'wtCreateDone':action==='wtRemove'?'wtRemoveDone':'wtTransferDone')+' · '+(request.branch||value)})
         set(closed)
-        await refresh('worktrees',s.repo,s.workspace)
+        const listedWt=await refresh('worktrees',s.repo,s.workspace)
+        if(action==='wtCreate'&&prefs.wtPromptSwitch&&listedWt){
+          const created=listedWt.trees?.find(item=>item.branch===value)
+          if(created)set({wtPrompt:{branch:value,treeId:created.id}})
+        }
       }
       function load(tab=s.tab,request){return task(async()=>{
         if(!request)return refresh(tab)
@@ -1610,7 +1910,7 @@ window.__ModuleLoader__.load({
           return
         }
         if(action==='prCreate'){
-          set({prResult:result,prTitleText:'',prBody:'',prDraft:false,ask:null,notice:t('prCreated'),error:''})
+          set({prResult:result,prTitleText:'',prBody:'',prBaseManual:null,prDraftManual:null,ask:null,notice:t('prCreated'),error:''})
           await refresh(tab)
           return
         }
@@ -1960,7 +2260,7 @@ window.__ModuleLoader__.load({
             h('div',{className:'mono box'},(title||'')+'\n\n'+(body||'')),h('p',{className:'bad'},t('prCreateConfirmHint'))),
           a==='prDraft'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+'\n'+data.branch+' → '+base),h('p',{className:'bad'},t('prAiDraftPrivacy'))),
           a==='ciAnalyze'&&h('div',null,h('div',{className:'mono box'},(remote||'')+' · '+(s.pr?.repoUrl||s.pr?.path||'')+' · #'+value+(name?'\n'+name:'')),h('p',{className:'bad'},t('prCiPrivacy'))),
-          a==='wtCreate'&&h('div',null,h('strong',null,t('wtCreateTitle')+' · '+value),wtRoute(wtCurrent,{branch:value,path:s.wt.createPrefix+value,head:wtCurrent?.head}),h('p',{className:'sub'},t('wtCreateHint'))),
+          a==='wtCreate'&&h('div',null,h('strong',null,t('wtCreateTitle')+' · '+value),h('div',{className:'mono box'},t('wtFinalName')+' · '+value+'\n'+t('wtCreatePath')+(s.ask.createPrefix||'')+value),wtRoute(wtCurrent,{branch:value,path:(s.ask.createPrefix||'')+value,head:wtCurrent?.head}),h('p',{className:'sub'},t('wtCreateHint'))),
           a==='wtSwitch'&&h('div',null,wtRoute({...wtCurrent,path:s.workspace},{...s.ask,path:wtPath}),h('p',{className:'sub'},t('wtSwitchHint'))),
           a==='wtTransfer'&&h('div',null,wtRoute({...s.ask,path:wtPath},wtMain),h('p',{className:'sub'},t('wtTransferHint'))),
           a==='wtRemove'&&h('div',null,h('div',{className:'mono box'},wtLabel+'\n'+wtPath),h('p',{className:'bad'},t('wtRemoveHint')),h('p',{className:'sub'},t('wtRemoveKeeps'))),
@@ -2122,21 +2422,21 @@ window.__ModuleLoader__.load({
             })),h('div',{className:'viewer'},aiDiffView())))
       }
       function prView(){
-        const o=s.pr,remotes=data?.remotes||[],selectedRemote=prRemoteFor(data,s.prRemote)
+        const o=s.pr,remotes=data?.remotes||[],selectedRemote=prRemoteNow(data),mode=prModeNow
         const toolbar=h('div',{className:'prToolbar'},
           h('label',null,t('prRemote'),h('select',{value:selectedRemote,disabled:busy,'aria-label':t('prRemote'),onChange:e=>openPr({remote:e.target.value})},
             ...(remotes.length?remotes.map(name=>h('option',{key:name,value:name},name)):[h('option',{key:'',value:''},t('noRemote'))]))),
           h('div',{className:'row'},
-            h('button',{type:'button',disabled:busy,'aria-pressed':s.prMode!=='all',className:s.prMode!=='all'?'active':'',onClick:()=>openPr({mode:'branch'})},t('prThisBranch')),
-            h('button',{type:'button',disabled:busy,'aria-pressed':s.prMode==='all',className:s.prMode==='all'?'active':'',onClick:()=>openPr({mode:'all'})},t('prAllOpen'))),
+            h('button',{type:'button',disabled:busy,'aria-pressed':mode!=='all',className:mode!=='all'?'active':'',onClick:()=>openPr({mode:'branch'})},t('prThisBranch')),
+            h('button',{type:'button',disabled:busy,'aria-pressed':mode==='all',className:mode==='all'?'active':'',onClick:()=>openPr({mode:'all'})},t('prAllOpen'))),
           o&&h('span',{className:'sub'},o.platform+' · '+(o.repoUrl||o.path)),
           o&&h('span',{className:'sub'},t('prCurrent')+' · '+o.branch))
         const resultBanner=s.prResult&&h('div',{className:'notice ok'},t('prCreated')+' · '+s.prResult.platform+' #'+s.prResult.number+' · ',s.prResult.url?h('a',{href:s.prResult.url,target:'_blank',rel:'noopener noreferrer'},s.prResult.title||s.prResult.url):s.prResult.title)
         if(!o)return h('div',{className:'prPage'},toolbar,resultBanner,
           remotes.length===0?h('div',{className:'placeholder compareEmpty'},h('span',null,t('prNoRemote')),btn(t('remoteManage'),()=>task(credentials)))
             :h('div',{className:'placeholder'},busy?t('busy'):btn(t('reload'),()=>load('pr'))))
-        const options=prBaseOptions(o,data.branch,s.prBase)
-        const base=options.bases.includes(s.prBase)?s.prBase:options.base
+        const options=prBaseOptions(o,data.branch,prefs.prBase,prefs.prBaseCustom)
+        const base=prBaseNow(o,data.branch)
         const gitlab=o.provider==='gitlab'
         const createLabel=t(gitlab?'mrCreate':'prCreate')
         const titleLabel=t(gitlab?'mrTitleField':'prTitleField')
@@ -2155,12 +2455,12 @@ window.__ModuleLoader__.load({
         const createForm=h('div',{className:'prCard prForm'},
           h('strong',null,createLabel),h('p',{className:'sub'},t('prCreateHint')),
           h('div',{className:'prFormRow'},
-            h('label',null,t('prTarget'),h('select',{value:base,disabled:busy||!options.bases.length,'aria-label':t('prTarget'),onChange:e=>set({prBase:e.target.value})},
+            h('label',null,t('prTarget'),h('select',{value:base,disabled:busy||!options.bases.length,'aria-label':t('prTarget'),onChange:e=>set({prBaseManual:{value:e.target.value,pref:prBasePrefKey}})},
               ...(options.bases.length?options.bases.map(name=>h('option',{key:name,value:name},name)):[h('option',{key:'',value:''},t('prNoBase'))]))),
             h('label',null,titleLabel,h('input',{type:'text',value:s.prTitleText,disabled:busy,placeholder:t('prTitlePlaceholder'),'aria-label':titleLabel,maxLength:256,onChange:e=>set({prTitleText:e.target.value,error:''})}))),
           h('label',null,bodyLabel,h('textarea',{rows:5,value:s.prBody,disabled:busy,placeholder:t('prBodyPlaceholder'),'aria-label':bodyLabel,maxLength:30000,onChange:e=>set({prBody:e.target.value})})),
           h('div',{className:'row'},
-            h('label',{className:'prInline'},h('input',{type:'checkbox',checked:s.prDraft,disabled:busy,onChange:e=>set({prDraft:e.target.checked})}),t('prDraftMode')),
+            h('label',{className:'prInline'},h('input',{type:'checkbox',checked:prDraftNow,disabled:busy,onChange:e=>set({prDraftManual:{value:e.target.checked,pref:prefs.prCreationMode}})}),t('prDraftMode')),
             prefs.prTemplate&&btn(t('useTemplate'),()=>set({prBody:prefs.prTemplate}),!!s.prBody,'',!!s.prBody?t('templateNeedsEmpty'):t('useTemplate')),
             btn(t(gitlab?'mrAiDraft':'prAiDraft'),()=>{
               if(!prefs.prDraft)return
@@ -2170,7 +2470,7 @@ window.__ModuleLoader__.load({
             btn(createLabel,()=>{
               if(!base)return set({error:t('prNoBase'),notice:''})
               if(!s.prTitleText.trim())return set({error:t('prNeedTitle'),notice:''})
-              ask('prCreate',o.repoUrl,{base,remote:o.remote,username:o.username||undefined,title:s.prTitleText,body:s.prBody,mode:s.prDraft?'draft':'ready',hash:data.head,branch:data.branch})
+              ask('prCreate',o.repoUrl,{base,remote:o.remote,username:o.username||undefined,title:s.prTitleText,body:s.prBody,mode:prDraftNow?'draft':'ready',hash:data.head,branch:data.branch})
             },!base||!s.prTitleText.trim()||busy||data.branch==='(detached)'||data.head==='(initial)')))
         const list=o.prs.length===0?h('div',{className:'placeholder compareEmpty'},t('prNoPrs')):
           o.prs.map(pr=>{
@@ -2183,7 +2483,7 @@ window.__ModuleLoader__.load({
                 h('span',{className:'prBadge '+(pr.checksSupported?pr.checksState:'unknown')},checksText(pr)),
                 pr.checksSupported&&failed.length>0&&btn(t('prAiAnalyze'),()=>{if(prefs.ciAnalyze)ask('ciAnalyze',String(pr.number),{remote:o.remote,username:o.username||undefined,name:failed.map(c=>c.name).join(', ')})},!prefs.ciAnalyze||busy,'active',!prefs.ciAnalyze?t('aiOff'):t('prAiAnalyze'))),
               pr.checksError&&h('small',{className:'bad'},t('prChecksError')+pr.checksError),
-              (pr.checks||[]).length>0&&h('details',{key:pr.number+':'+pr.checksState,open:pr.checksState==='failure'},h('summary',null,t('prChecksCount',{count:pr.checks.length})+' · '+t('prChecksList')),
+              (pr.checks||[]).length>0&&h('details',{key:pr.number+':'+pr.checksState+':'+prefs.prExpandFailures,open:pr.checksState==='failure'&&!!prefs.prExpandFailures},h('summary',null,t('prChecksCount',{count:pr.checks.length})+' · '+t('prChecksList')),
                 h('div',{className:'prChecks'},pr.checks.map((check,i)=>h('div',{key:check.id||i,className:'row list'},
                   h('span',{className:'prBadge '+check.state},checkStateLabel(check.state)),
                   check.url?h('a',{href:check.url,target:'_blank',rel:'noopener noreferrer'},check.name):h('span',null,check.name),
@@ -2204,8 +2504,10 @@ window.__ModuleLoader__.load({
           const unit=Math.min(4,Math.floor(Math.log2(Math.max(1,bytes))/10))
           return (bytes/1024**unit).toLocaleString(undefined,{maximumFractionDigits:2})+' '+['B','KiB','MiB','GiB','TiB'][unit]
         }
-        const name=s.wtName.trim(),nameValid=/^[a-z][a-z0-9-]{0,47}$/.test(name)
-        const scan=()=>task(async()=>{set({wt:await call({action:'wtScan'}),wtScanned:true})})
+        const prefixValid=!wtNamePrefix||/^[a-z][a-z0-9-]*$/.test(wtNamePrefix),wtDirInvalid=!!wtDirRaw&&!wtDirValid
+        const suffix=s.wtName.trim(),finalName=wtNamePrefix+suffix,nameValid=prefixValid&&!!suffix&&/^[a-z][a-z0-9-]{0,47}$/.test(finalName)
+        const maxSuffix=Math.max(1,48-wtNamePrefix.length)
+        const scan=()=>task(async()=>{set({wt:await call({action:'wtScan',...wtDirectory()}),wtScanned:true,wtPrompt:null})})
         const reloadWt=()=>load('worktrees')
         const openAsk=(action,tree)=>{
           if(!wt?.full){set({error:t('wtFullRequired'),notice:''});return}
@@ -2216,29 +2518,48 @@ window.__ModuleLoader__.load({
           const text=t(label),name=text+' · '+(tree.branch||t('wtDetached'))
           return h('button',{type:'button',title,disabled:busy||disabled,className:cls,'aria-label':name,onClick:()=>openAsk(action,tree)},text)
         }
+        const limitBytes=wtThresholdMb>0?wtThresholdMb*1024*1024:0
+        const overLimit=tree=>s.wtScanned&&limitBytes>0&&!tree.missing&&typeof tree.bytes==='number'&&tree.bytes>=limitBytes
+        const overCount=trees.filter(overLimit).length
+        const promptTree=s.wtPrompt&&prefs.wtPromptSwitch?(
+          trees.find(tree=>tree.id===s.wtPrompt.treeId)||trees.find(tree=>tree.branch===s.wtPrompt.branch)||null
+        ):null
+        const promptSwitchDisabled=!promptTree||!full||!wt?.snapshot||!promptTree.canSwitch||busy||!!pendingInteraction
+        const promptSwitchTitle=pendingInteraction?t('wtSwitchIdle'):!full?t('wtListOnly'):!promptTree?.canSwitch?t('wtNoSwitchReason'):t('wtPromptAction')
         return h(R.Fragment,null,
           h('div',{className:'row wtToolbar'},h('strong',{className:'grow'},t('wtTitle')),
             btn(t('wtScan'),scan,busy||!wt||!full,'active',!full?t('wtListOnly'):t('wtScan')),
             btn('↻ '+t('wtReload'),reloadWt,busy||!wt)),
           h('p',{className:'sub'},t('wtHint')),
           h('p',{className:'sub'},t('wtScanNote')),
+          promptTree&&h('div',{className:'notice ok wtPrompt',role:'status','data-wt-prompt':s.wtPrompt.branch},
+            h('span',{className:'grow'},t('wtPromptTitle')+' · '+t('wtPromptSwitch',{branch:s.wtPrompt.branch})),
+            btn(t('wtPromptAction'),()=>{if(promptTree)openAsk('wtSwitch',promptTree)},promptSwitchDisabled,'active',promptSwitchTitle),
+            btn(t('wtPromptDismiss'),()=>set({wtPrompt:null}))),
           h('div',{className:'wtPage'},
             wt&&!full&&h('div',{className:'notice bad',role:'note','data-wt-list-only':''},t('wtListOnly')),
+            wtDirInvalid&&h('div',{className:'notice bad',role:'alert','data-wt-dir-invalid':''},t('wtDirInvalid')),
             pendingInteraction&&h('div',{className:'notice bad',role:'note'},t('wtSwitchIdle')),
             !wt?h('div',{className:'placeholder'},busy?t('busy'):btn(t('wtReload'),reloadWt)):h(R.Fragment,null,
               h('section',{className:'wtCreate'},h('strong',null,t('wtCreateTitle')),
-                h('label',null,t('wtName'),
-                  h('input',{type:'text',value:s.wtName,placeholder:t('wtNamePlaceholder'),'aria-label':t('wtName'),disabled:busy||!full,autoComplete:'off',spellCheck:false,maxLength:64,onChange:e=>set({wtName:e.target.value,error:'',notice:''})})),
+                h('div',{className:'row'},
+                  h('label',{className:'grow'},t('wtName'),
+                    h('input',{type:'text',value:s.wtName,placeholder:t('wtNamePlaceholder'),'aria-label':t('wtName'),disabled:busy||!full,autoComplete:'off',spellCheck:false,maxLength:maxSuffix,onChange:e=>set({wtName:e.target.value,error:'',notice:''})})),
+                  h('span',{className:'wtPrefixBadge','data-wt-prefix':wtNamePrefix,title:t('wtPrefix')},t('wtPrefix')+' · '+(wtNamePrefix||'—'))),
                 h('p',{className:'sub'},t('wtNameRule')),
-                name&&!nameValid&&h('p',{className:'bad',role:'alert'},t('wtNameInvalid')),
-                name&&nameValid&&h('div',{className:'mono box'},t('wtCreatePath')+prefix+name),
+                !prefixValid&&h('p',{className:'bad',role:'alert'},t('wtPrefixInvalid')),
+                prefixValid&&suffix&&!nameValid&&h('p',{className:'bad',role:'alert'},t('wtNameInvalid')),
+                suffix&&nameValid&&h('div',{className:'mono box'},t('wtFinalName')+' · '+finalName+'\n'+t('wtCreatePath')+prefix+finalName),
                 h('p',{className:'sub'},t('wtCreateHint')),
                 btn(t('wtCreate'),()=>{
                   if(!wt.full){set({error:t('wtFullRequired'),notice:''});return}
+                  if(!prefixValid){set({error:t('wtPrefixInvalid'),notice:''});return}
+                  if(!wtDirValid){set({error:t('wtDirInvalid'),notice:''});return}
                   if(!nameValid){set({error:t('wtNameInvalid'),notice:''});return}
-                  ask('wtCreate',name,{snapshot:wt.snapshot})
-                },!full||!nameValid||!wt.snapshot,'active')),
+                  ask('wtCreate',finalName,{snapshot:wt.snapshot,createPrefix:prefix,directory:wtDirectory().directory})
+                },!full||!prefixValid||!nameValid||!wt.snapshot||!wtDirValid,'active')),
               h('div',{className:'row'},h('strong',{className:'grow'},t('wtTitle')+' · '+trees.length),
+                overCount>0&&h('span',{className:'wtSizeAlert',role:'status'},t('wtSizeSummary',{count:overCount})),
                 s.wtScanned&&h('span',{className:'sub'},t('wtSize')+' · '+size(trees.reduce((n,item)=>n+(item.bytes||0),0))+(trees.some(item=>item.partial||item.missing)?' · '+t('wtPartial'):''))),
               trees.length===0?h('div',{className:'placeholder'},t('wtNone')):trees.map(tree=>{
                 const shown=tree.branch||t('wtDetached')
@@ -2257,6 +2578,7 @@ window.__ModuleLoader__.load({
                     tree.locked&&h('span',{className:'bad wtBadge'},t('wtLocked')),
                     tree.missing&&h('span',{className:'bad wtBadge'},t('wtMissing')),
                     tree.dirty&&h('span',{className:'bad wtBadge'},t('wtDirty')),
+                    overLimit(tree)&&h('span',{className:'wtSizeOver wtBadge',role:'note','data-wt-size-over':''},t('wtSizeOver')),
                     s.wtScanned&&tree.partial&&h('span',{className:'sub wtBadge'},t('wtPartial'))),
                   h('div',{className:'mono box'},tree.path),
                   h('div',{className:'row sub wtMeta'},

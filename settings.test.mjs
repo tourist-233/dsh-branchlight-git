@@ -22,6 +22,45 @@ test('preferences validate storage and writes, notify mounted consumers and rese
   storage.setItem=()=>{throw Error('quota')};assert.throws(()=>prefs.save({showCount:false}),/quota/)
 })
 
+test('PR and worktree preferences validate, and batch six exports, imports atomically and resets all',()=>{
+  const store=new Map([['branchlight-git:accounts:v1','[{"secret":"keep"}]']])
+  const storage={getItem:key=>store.has(key)?store.get(key):null,setItem:(key,value)=>store.set(key,value)}
+  const prefs=createPreferences({},storage)
+  for(const key of ['prScope','prCreationMode','prBase','prBaseCustom','prRemote','prExpandFailures','wtNamePrefix','wtPromptSwitch','wtSizeWarningMb','wtDefaultDir'])assert.ok(prefs.items.some(item=>item.key===key),key)
+  assert.equal(prefs.items.find(item=>item.key==='prBaseCustom').input,true)
+  assert.equal(prefs.get().wtSizeWarningMb,2048)
+  prefs.save({prScope:'all',prCreationMode:'draft',prBase:'develop',prBaseCustom:'release/next',prRemote:'origin',prExpandFailures:false})
+  prefs.save({wtNamePrefix:'wip-',wtPromptSwitch:false,wtSizeWarningMb:512,wtDefaultDir:'D:/worktrees'})
+  for(const patch of [{prScope:'bogus'},{wtSizeWarningMb:123},{wtNamePrefix:'a'.repeat(25)},{wtNamePrefix:'Bad-'},{wtNamePrefix:'1bad-'},{wtNamePrefix:'bad_'},{wtDefaultDir:1},{prExpandFailures:'yes'}]){
+    assert.throws(()=>prefs.save(patch),error=>error.code==='INVALID_PREFERENCE'&&!!error.key)
+  }
+
+  const doc=JSON.parse(prefs.exportData())
+  assert.equal(doc.format,'branchlight-git-preferences');assert.equal(doc.version,1)
+  assert.equal(doc.preferences.prBaseCustom,'release/next');assert.equal(doc.preferences.wtNamePrefix,'wip-')
+  assert(!JSON.stringify(doc).includes('secret'))
+  prefs.save({prScope:'branch',wtNamePrefix:'x-'})
+  const partial={format:doc.format,version:1,preferences:{prScope:'all',wtNamePrefix:'dev-'}}
+  assert.deepEqual(prefs.importData(JSON.stringify(partial)),{count:2})
+  assert.equal(prefs.get().prScope,'all');assert.equal(prefs.get().wtNamePrefix,'dev-')
+  assert.equal(prefs.get().prBaseCustom,'');assert.equal(prefs.get().wtSizeWarningMb,2048)
+  assert.equal(store.get('branchlight-git:accounts:v1'),'[{"secret":"keep"}]')
+
+  const before=store.get('branchlight-git:preferences:v1')
+  for(const bad of [
+    '{', '{"format":"other","version":1,"preferences":{}}',
+    JSON.stringify({format:doc.format,version:2,preferences:{}}),
+    JSON.stringify({format:doc.format,version:1,preferences:{unknownKey:true}}),
+    JSON.stringify({format:doc.format,version:1,preferences:{prScope:'all',wtSizeWarningMb:-1}}),
+    JSON.stringify({format:doc.format,version:1,preferences:{tabLayout:['-status']}}),
+    'x'.repeat(200001),
+  ])assert.throws(()=>prefs.importData(bad))
+  assert.equal(store.get('branchlight-git:preferences:v1'),before,'failed import never writes partially')
+
+  prefs.resetAll();assert.deepEqual(prefs.get(),prefs.defaults)
+  assert.equal(store.get('branchlight-git:accounts:v1'),'[{"secret":"keep"}]')
+})
+
 test('shipped DSH client matches the settings and workbench sources',async()=>{
   const entry=await readFile(new URL('./client.js',import.meta.url),'utf8')
   assert.ok(entry.replace(/\r\n/g,'\n')===bundle(),'Rebuild with node build-client.mjs')
