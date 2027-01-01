@@ -158,7 +158,37 @@ export function createWorkbench(R,accounts,settings,preferences){
       wtRemove:['移除工作树','Remove worktree'],wtRemoveDone:['工作树已移除，分支已保留','Worktree removed; branch kept'],
       wtRemoveHint:['移除工作树目录和登记信息，但保留分支。检测到未提交、未跟踪或被忽略的文件时会拒绝移除。绑定计数只包含本机已加载的会话；请自行核实已关闭会话和终端。','Removes the checkout and its registration but keeps the branch. Changes, untracked or ignored files block removal. Only loaded sessions are counted; check closed sessions and terminals first.'],
       wtRemoveKeeps:['保留分支，不删除提交历史。','The branch is kept; its commit history is not deleted.'],
-      wtBlocked:['当前不可用：','Unavailable: '],wtFullRequired:['当前权限只能查看工作树列表，无法执行此操作。','The current permission only allows viewing worktrees.']
+      wtBlocked:['当前不可用：','Unavailable: '],wtFullRequired:['当前权限只能查看工作树列表，无法执行此操作。','The current permission only allows viewing worktrees.'],
+      aiReview:['AI 代码审查','AI code review'],aiReviewStart:['开始审查','Start review'],aiReviewRerun:['重新审查','Review again'],aiReviewNone:['没有可审查的已跟踪改动。','No tracked changes to review.'],
+      aiReviewScope:['审查范围','Review scope'],aiReviewStaged:['暂存区差异','Staged changes'],aiReviewWorktree:['工作区差异','Working-tree changes'],
+      aiReviewStagedHint:['已暂存内容优先作为审查来源；不会自动暂存或修改文件。','Staged changes are used first as the review source; nothing is staged or edited automatically.'],
+      aiReviewWorktreeHint:['当前没有暂存内容，将审查已跟踪文件的工作区差异。','There are no staged changes; tracked working-tree changes are reviewed instead.'],
+      aiReviewLanguage:['输出语言','Output language'],aiReviewRules:['自定义审查规则','Custom review rules'],aiReviewNoRules:['未设置额外规则','No extra rules configured'],aiReviewExclude:['额外排除的敏感文件','Additional sensitive exclusions'],
+      aiReviewPrivacy:['将把当前仓库的 Git 差异（按下方范围）发送给当前会话模型进行审查，并附带输出语言、敏感文件排除规则与自定义审查规则；过滤可能遗漏敏感信息。不会修改文件、暂存或提交。','The current repository Git diff (limited to the scope below) will be sent to this session’s model with the output language, sensitive-file exclusions and custom review rules; filtering may miss secrets. No files are changed, staged or committed.'],
+      aiReviewDone:['审查完成','Code review complete'],aiReviewSummary:['审查摘要','Review summary'],aiReviewFindings:['发现','Findings'],aiReviewNoFindings:['未发现问题。','No findings.'],
+      aiReviewStale:['审查已过期','Review is stale'],aiReviewStaleHint:['仓库快照已变化，行内标记与发现导航已停用；请重新审查。','The repository snapshot changed. Inline markers and finding navigation are disabled until you review again.'],
+      locateFinding:['定位','Locate'],requestFix:['请求修复','Request fix'],fixRequestTitle:['请求当前会话修复','Ask this session to fix'],fixLineMissing:['当前差异中找不到该发现对应的原始行，请重新审查后再试。','The finding’s original line is not in the current diff. Review again and retry.'],
+      fixSourceMismatch:['该发现对应的暂存/工作区来源已变化，请重新审查。','The staged or working-tree source for this finding changed. Review again.'],fixUnsupported:['只能请求修复当前已跟踪文件的暂存或工作区差异。','Fixes are only available for tracked staged or working-tree changes.'],
+      reviewFileMissing:['当前状态中找不到该文件，请刷新后重新审查。','The file is no longer in the current status. Refresh and review again.'],
+      reviewSend:['发送到当前会话','Send to current session'],reviewSendSelection:['发送选段','Send selection'],reviewSendFix:['请求修复','Request fix'],reviewSendConflict:['请求协助','Ask session'],
+      reviewMode:['请求类型','Request type'],reviewTarget:['目标','Target'],reviewSnapshot:['快照','Snapshot'],reviewImpact:['影响','Impact'],reviewPreview:['发送内容','Content to send'],
+      reviewSendPrivacy:['确认后会向当前会话发送消息；如果当前会话正在执行，宿主可能拒绝本次发送。不会自动修改文件、暂存或提交。','After confirmation, a message is sent to this session; the host may reject it while the session is busy. Files are not edited, staged or committed automatically.'],
+      reviewSent:['已发送到当前会话','Sent to the current session'],reviewSendFailed:['发送未完成，请检查当前会话状态。','The send did not complete; check the session state.'],
+      selectCode:['选择代码行','Select lines'],selectionTitle:['发送代码选段','Send code selection'],selectionSide:['选择侧','Side'],sideOld:['原始行','Old lines'],sideNew:['修改后行','New lines'],
+      selectionStart:['起始行','Start line'],selectionEnd:['结束行','End line'],sendSelection:['发送选段','Send selection'],selectionPreview:['将发送的精确文本','Exact text to send'],
+      selectionHint:['输入起止行，或直接在差异行上拖选；发送前会再次确认精确文本与范围。','Enter start and end lines or drag across diff lines; the exact text and range are confirmed before sending.'],
+      selectionEmpty:['所选范围没有可发送的文本。','The selected range contains no text to send.'],selectionInvalid:['请输入有效的起始行和结束行。','Enter a valid start and end line.'],
+      selectionLimit:['选段最多 30 行、6000 字符。','A selection is limited to 30 lines and 6,000 characters.'],selectionMissing:['所选范围包含当前差异未显示的行，无法作为连续选段发送。','The selected range includes lines not shown in this diff, so it cannot be sent as a contiguous selection.'],selectionCount:['共 {count} 行','{count} line(s)'],selectionSource:['差异来源','Diff source'],
+      selectionUnsupported:['只有已跟踪文件的正常暂存或工作区差异支持发送选段；请关闭忽略空白，或在状态页打开对应文件。','Sending selections is only available for normal tracked staged or working-tree diffs. Turn off whitespace filtering or open the file from Status.'],
+      addComment:['添加评论','Add comment'],commentText:['评论内容','Comment'],commentPlaceholder:['写下行内评论（仅保存在本地会话，不会发送）','Write an inline comment (stored locally in this session, not sent)'],
+      saveComment:['保存评论','Save comment'],deleteComment:['删除评论','Delete comment'],commentsLocal:['本地评论','Local comments'],commentsStaleTag:['快照已过期','Stale snapshot'],noComments:['还没有本地评论。','No local comments yet.'],
+      commentUnsupported:['此差异不支持添加行内评论。','Inline comments are unavailable for this diff.'],commentsStale:['快照已变化，旧评论不再显示在行内。','The snapshot changed; older comments are no longer shown inline.'],
+      conflictAi:['AI 冲突建议','AI conflict suggestion'],conflictAiTitle:['获取冲突处理建议','Get conflict resolution suggestion'],
+      conflictAiPrivacy:['此独立 AI 建议只会使用该冲突文件经过筛选且长度受限的差异上下文，并将其发送给当前会话模型；不会自动修改文件、暂存或提交。','This standalone AI suggestion uses only filtered, bounded diff context for the conflict file and sends it to this session’s model; no files are changed, staged or committed automatically.'],
+      conflictSuggestion:['AI 建议','AI suggestion'],conflictSummary:['摘要','Summary'],conflictAsk:['请求当前会话协助','Ask this session for help'],conflictAskTitle:['请求当前会话协助处理冲突','Ask this session to help with the conflict'],
+      conflictAskPrivacy:['插件仅向当前会话发送该冲突文件路径与请求协助的指令，不附带冲突文件全文；但当前会话仍可能按它原有的权限自行读取冲突原文件。此请求不会自动修改文件、暂存或提交，当前会话正在运行时也可能被拒绝。','The plugin sends only the conflict file path and a request for help to this session, not the full conflict text; however, the session may still read the original conflicted file under its existing permissions. This request does not edit, stage or commit automatically and may be rejected while the session is busy.'],
+      conflictStaleHint:['快照已变化，此建议已过期；请重新获取。','The snapshot changed; this suggestion is stale. Request it again.'],conflictNone:['尚未获取该冲突文件的 AI 建议。','No AI suggestion has been requested for this conflict file yet.'],
+      severityInfo:['提示','Info'],severityWarning:['警告','Warning'],severityError:['错误','Error']
     }
     const wtMessages=new Map(Object.keys(labels).filter(key=>key.startsWith('wtReason')).map(key=>[labels[key][0],key]))
     const wtDirectoryMessages=new Map([
@@ -230,6 +260,9 @@ export function createWorkbench(R,accounts,settings,preferences){
       @container gitpage (max-width:760px){.acgit .content{padding:20px}.acgit button{padding:5px 7px}.acgit .row{gap:5px}.acgit .split{display:flex;flex-direction:column;height:auto}.acgit .files{max-height:34dvh;border:0;border-bottom:1px solid var(--line)}.acgit .viewer{height:42dvh}.acgit nav{gap:10px}.acgit .patch pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}}
       .acgit.breview{font-size:13px}.acgit.breview .content{padding:14px 16px 32px;max-width:none}.acgit.breview header{margin-bottom:12px}.acgit.breview h2{font-size:16px;line-height:1.4;font-weight:600;margin:0;min-width:0}.acgit.breview .reviewLayout{display:grid;gap:12px}.acgit.breview .reviewFiles{max-height:32dvh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}.acgit.breview .reviewFiles h3{margin:8px 0 4px;font-size:12px;color:var(--dsw-alias-label-secondary)}.acgit.breview .reviewFiles .list{padding:2px 0}.acgit.breview .reviewFiles button{padding:4px 5px;font-size:12px}.acgit.breview .reviewFiles .selected{background:var(--dsw-alias-interactive-bg-active)}.acgit.breview .reviewDiff{border:1px solid var(--line);border-radius:10px;overflow:auto;background:var(--dsw-alias-bg-layer-1);min-height:160px}.acgit.breview .reviewDiffHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}.acgit.breview .reviewPatch{padding:10px}.acgit.breview .reviewPatch pre{white-space:pre-wrap;overflow-wrap:anywhere}.acgit.breview .reviewStats{display:flex;gap:8px;flex-wrap:wrap;color:var(--dsw-alias-label-secondary);font-size:12px}.acgit.breview .reviewStats span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--soft)}
       .acgit .wtPage{display:grid;gap:12px}.acgit .wtPage>*{margin-top:0}.acgit .wtToolbar{margin:10px 0 6px}.acgit .wtCard{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0!important}.acgit .wtCard.current{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}.acgit .wtCard>*{margin-top:0}.acgit .wtTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acgit .wtTitleRow strong{font-size:15px}.acgit .wtBadge{display:inline-flex;align-items:center;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11px;white-space:nowrap}.acgit .wtMeta{gap:10px;font-size:12px}.acgit .wtReason{font-size:12px}.acgit .wtActions{margin-top:4px}.acgit .wtCreate{display:grid;gap:8px}.acgit .wtCreate>*{margin-top:0}.acgit .wtCreate label{display:grid;gap:6px;margin:0;font-size:13px;font-weight:600}.acgit .wtCreate input{font-weight:400}
+      .acgit .aiReviewPanel{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--dsw-alias-bg-layer-1);margin:0 0 12px!important}.acgit .aiReviewPanel>*{margin-top:0}.acgit .findingList{display:grid;gap:6px}.acgit .findingRow{display:grid;gap:4px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}.acgit .findingRow.active{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}.acgit .findingHead{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.acgit .findingHead strong{overflow-wrap:anywhere}.acgit .findingBody{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}.acgit .findingAction{margin-left:auto}.acgit .sevBadge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;border:1px solid var(--line);font-size:11px;white-space:nowrap}.acgit .sevBadge.info{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}.acgit .sevBadge.warning{color:var(--dsw-alias-state-warning-primary,var(--accent));border-color:color-mix(in srgb,var(--dsw-alias-state-warning-primary,var(--accent)) 45%,var(--line))}.acgit .sevBadge.error{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 8%,transparent)}
+      .acgit .findingMarkers{display:grid;gap:3px;padding:2px 8px 4px 26px;background:color-mix(in srgb,var(--dsw-alias-state-warning-primary,var(--accent)) 6%,transparent)}.acgit .findingMarker{display:flex;align-items:center;gap:6px;width:100%;padding:3px 7px;border:1px solid var(--line);border-radius:7px;background:var(--dsw-alias-bg-layer-1);font:12px/1.5 inherit;text-align:left;overflow-wrap:anywhere}.acgit .findingMarker.sev-error{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}.acgit .findingMarker.sev-warning{border-color:color-mix(in srgb,var(--dsw-alias-state-warning-primary,var(--accent)) 45%,var(--line))}.acgit .findingMarker.active{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}.acgit .findingSev{flex:none;padding:1px 6px;border-radius:999px;background:var(--soft);font-size:11px}.acgit .inlineComment{display:flex;align-items:flex-start;gap:6px;margin:2px 8px 2px 26px;padding:5px 8px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:7px;background:var(--dsw-alias-bg-layer-1);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}.acgit .inlineComment .grow{white-space:pre-wrap}.acgit .commentDelete,.acgit .commentAction{flex:none;border:0;background:transparent;padding:0 5px;min-height:0;color:var(--dsw-alias-label-secondary)}.acgit .commentDraft{display:grid;gap:6px;margin:3px 8px 6px 26px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--soft);min-width:220px;max-width:min(100%,560px)}.acgit .commentDraft textarea{min-height:48px;font-size:12px}.acgit .commentDraft .row{justify-content:flex-end}.acgit .commentDraft button{padding:3px 8px;font-size:12px}
+      .acgit .commentList{display:grid;gap:4px;margin:4px 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font-size:12px}.acgit .commentItem{display:flex;align-items:flex-start;gap:6px}.acgit .commentItem .grow{overflow-wrap:anywhere;white-space:pre-wrap}.acgit .selectionPanel{display:grid;gap:7px;margin:6px 0 8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.acgit .selectionPanel label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px}.acgit .selectionPanel input{width:74px;padding:4px 7px}.acgit .selectionPanel select{padding:4px 7px}.acgit .selectionPreview pre{margin:4px 0 0;padding:7px 9px;max-height:180px;overflow:auto;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--line);border-radius:7px;white-space:pre}.acgit .conflictAiPanel{display:grid;gap:7px;margin:6px 0 9px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.acgit .conflictAiPanel pre{margin:4px 0 0;padding:7px 9px;max-height:220px;overflow:auto;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--line);border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere}.acgit .reviewPreview pre{margin:4px 0 0;padding:8px 10px;max-height:180px;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:7px;white-space:pre}.acgit .diffLine.selectedRange,.acgit .numberedLine.selectedRange{outline:1px solid var(--accent);outline-offset:-1px}.acgit .diffLine{position:relative}
     `
     const logCss=`
       .acgit .logTools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 18px}
@@ -421,6 +454,23 @@ export function createWorkbench(R,accounts,settings,preferences){
         hunk.left=left;hunk.right=right
       }
       return {header:header.join('\n'),hunks}
+    }
+    function selectLines(parsed,side,start,end){
+      const byLine=new Map()
+      for(const hunk of parsed?.hunks||[])for(const row of hunk.rows||[]){
+        if(!['ctx','add','del'].includes(row.kind))continue
+        const lineNumber=side==='old'?row.oldLine:row.newLine
+        if(lineNumber===undefined||lineNumber<start||lineNumber>end)continue
+        if(side==='old'&&row.kind==='add')continue
+        if(side==='new'&&row.kind==='del')continue
+        if(!byLine.has(lineNumber))byLine.set(lineNumber,row.content??'')
+      }
+      const out=[]
+      for(let line=start;line<=end;line++){
+        if(!byLine.has(line))return null
+        out.push(byLine.get(line))
+      }
+      return out
     }
     function buildFileTree(files,visibleLimit=Infinity){
       const root={dirs:new Map(),files:[]}
@@ -619,7 +669,7 @@ export function createWorkbench(R,accounts,settings,preferences){
     }
     function SessionWorkbench({ctx,sessionId,GitIcon,pendingInteraction}) {
       const t = ctx.locale.bind('branchlightGit')
-      const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([]),historyList=R.useRef(null),historyDetail=R.useRef(null),commitRequest=R.useRef(0)
+      const lock=R.useRef(false), pane=R.useRef(null), hunkRefs=R.useRef([]),historyList=R.useRef(null),historyDetail=R.useRef(null),commitRequest=R.useRef(0),markerRefs=R.useRef({}),dragRef=R.useRef(null),commentSeq=R.useRef(0)
       const positions=R.useRef({})
       const prefs=preferences.useValues()
       const tabKey='branchlight-git:last-tab:'+sessionId
@@ -630,16 +680,24 @@ export function createWorkbench(R,accounts,settings,preferences){
         }catch{}
         return prefs.tabLayout.includes(prefs.startTab)?prefs.startTab:'status'
       }
-      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:prefs.includeUntracked,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prModeManual:null,prRemoteManual:null,prBaseManual:null,prDraftManual:null,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:'',wtPrompt:null}
+      const initial={tab:'status',rows:[],msg:'',name:'',query:'',limit:100,offset:0,repo:'.',repos:[],note:'',include:prefs.includeUntracked,amending:false,detail:null,changeIndex:0,menu:null,ask:null,commit:null,page:null,typed:'',url:'',dest:'',relative:'',author:'',email:'',notice:'',error:'',fileHistory:null,remoteList:[],profiles:[],activeProfile:'',remoteAccounts:{},newRemoteName:'',newRemoteUrl:'',base:'',compare:null,ai:null,aiDetail:null,pr:null,prRemote:'',prMode:'branch',prBase:'',prTitleText:'',prBody:'',prDraft:false,prModeManual:null,prRemoteManual:null,prBaseManual:null,prDraftManual:null,prResult:null,prAnalysis:null,wt:null,wtScanned:false,wtName:'',wtPrompt:null,review:null,comments:[],commentDraft:null,selection:{side:'new',start:'',end:'',open:false},findingFocus:null,conflictHelp:null}
       const [s,set]=R.useReducer((a,b)=>{
         const next={...a,...b}
         if(b.data && (b.data.root!==a.data?.root||!b.data[next.group]?.length))next.group=''
         return next
       },{...initial,filter:'',group:''})
+      const stateRef=R.useRef(s);stateRef.current=s
       const rowsRef=R.useRef(s.rows);rowsRef.current=s.rows
       const depth=s.ask||s.page||s.menu||(s.commit&&s.detail)||(s.commit&&s.tab!=='history')
       R.useLayoutEffect(()=>{pane.current.scrollTop=depth?0:positions.current[s.tab]||0},[depth,s.tab,s.data])
       R.useEffect(()=>{if(s.detail)hunkRefs.current[s.changeIndex]?.scrollIntoView({block:'nearest',inline:'nearest'})},[s.changeIndex,s.detail])
+      R.useEffect(()=>{
+        const focus=s.findingFocus
+        if(!focus||!s.detail||s.detail.path!==focus.path)return
+        for(const [key,el] of Object.entries(markerRefs.current)){
+          if(key.endsWith('|'+focus.index)&&typeof el?.scrollIntoView==='function'){el.scrollIntoView({block:'center'});break}
+        }
+      },[s.findingFocus,s.detail,s.review,s.tab])
       R.useEffect(()=>{
         if(s.tab!=='history'||!s.commit?.hash)return
         if(typeof historyDetail.current?.scrollTo==='function')historyDetail.current.scrollTo({top:0})
@@ -982,9 +1040,122 @@ export function createWorkbench(R,accounts,settings,preferences){
           if(created)set({wtPrompt:{branch:value,treeId:created.id}})
         }
       }
+      function reviewLanguage(){return prefs.language==='auto'?ctx.locale.getLocale().active:prefs.language}
+      function reviewRules(){return typeof prefs.reviewRules==='string'?prefs.reviewRules:''}
+      function reviewExclude(){const value=typeof prefs.excludePatterns==='string'?prefs.excludePatterns:'';return value?{excludePatterns:value}:{}}
+      function reviewGroupFor(path,stagedFirst){
+        const current=stateRef.current.data
+        if(!current)return ''
+        const order=stagedFirst?['staged','modified','conflict','untracked']:['modified','conflict','staged','untracked']
+        return order.find(group=>(current[group]||[]).some(file=>file.path===path))||''
+      }
+      function selectionAllowed(detail,current){
+        if(!detail||!current||detail.action!=='diff'||detail.ignoreWhitespace)return false
+        return detail.staged?(current.staged||[]).some(file=>file.path===detail.path):(current.modified||[]).some(file=>file.path===detail.path)
+      }
+      function openCodeReview(){
+        const current=stateRef.current, currentData=current.data
+        if(!currentData||currentData.empty||current.busy||(!currentData.staged?.length&&!currentData.modified?.length))return
+        remember()
+        set({ask:{action:'codeReview',reviewRequest:{action:'codeReview',snapshot:currentData.snapshot,language:reviewLanguage(),rules:reviewRules(),...reviewExclude()}},typed:'',notice:'',error:''})
+      }
+      function openConflictHelp(path){
+        const current=stateRef.current, currentData=current.data
+        if(!currentData||!path||current.busy)return
+        remember()
+        set({ask:{action:'conflictHelp',reviewRequest:{action:'conflictHelp',snapshot:currentData.snapshot,path,language:reviewLanguage(),...reviewExclude()}},typed:'',notice:'',error:''})
+      }
+      function openConflictAsk(path){
+        const current=stateRef.current, currentData=current.data
+        if(!currentData||!path||current.busy)return
+        remember()
+        set({ask:{action:'reviewSend',reviewMeta:{mode:'conflict'},reviewRequest:{action:'reviewSend',snapshot:currentData.snapshot,path,mode:'conflict',...reviewExclude()}},typed:'',notice:'',error:''})
+      }
+      function openSelectionConfirm(){
+        const current=stateRef.current, detail=current.detail, currentData=current.data, selection=current.selection||{}
+        const side=selection.side==='old'?'old':'new'
+        const start=Number(selection.start),end=Number(selection.end)
+        if(!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<1){set({error:t('selectionInvalid'),notice:''});return}
+        if(!detail||!currentData||!selectionAllowed(detail,currentData)){set({error:t('selectionUnsupported'),notice:''});return}
+        if(detail.snapshot!==currentData.snapshot){set({error:t('aiReviewStaleHint'),notice:''});return}
+        const line=Math.min(start,end),endLine=Math.max(start,end)
+        const parsed=detail.hunks||parsePatch(detail.text||'')
+        const lines=selectLines(parsed,side,line,endLine)
+        if(!lines){set({error:t('selectionMissing'),notice:''});return}
+        if(!lines.length){set({error:t('selectionEmpty'),notice:''});return}
+        const value=lines.join('\n')
+        if(lines.length>30||value.length>6000){set({error:t('selectionLimit'),notice:''});return}
+        remember()
+        set({ask:{action:'reviewSend',reviewMeta:{mode:'selection',value,side,line,endLine,staged:!!detail.staged,path:detail.path},reviewRequest:{action:'reviewSend',snapshot:detail.snapshot,path:detail.path,side,line,endLine,staged:!!detail.staged,mode:'selection',value,...reviewExclude()}},typed:'',notice:'',error:''})
+      }
+      function openFixConfirm(finding,index){
+        return task(async()=>{
+          const current=stateRef.current, review=current.review, currentData=current.data
+          if(!review||!currentData||review.snapshot!==currentData.snapshot)throw Error(t('aiReviewStaleHint'))
+          const group=review.staged?'staged':'modified'
+          if(!(currentData[group]||[]).some(file=>file.path===finding.path))throw Error(t('fixSourceMismatch'))
+          if(current.detail?.ignoreWhitespace&&current.detail.path===finding.path)throw Error(t('selectionUnsupported'))
+          const staged=group==='staged'
+          let text, parsed
+          const detail=current.detail
+          if(detail&&detail.action==='diff'&&detail.path===finding.path&&!!detail.staged===staged&&!detail.ignoreWhitespace&&detail.snapshot===review.snapshot){
+            text=detail.text
+            parsed=detail.hunks||parsePatch(text)
+          }else{
+            text=await call({action:'diff',path:finding.path,staged})
+            parsed=parsePatch(text)
+          }
+          if(parsed.tooLarge)throw Error(t('diffTooLarge'))
+          const lines=selectLines(parsed,finding.side,finding.line,finding.line)
+          if(!lines||!lines.length)throw Error(t('fixLineMissing'))
+          const value=lines[0]
+          if(value.length>6000)throw Error(t('selectionLimit'))
+          remember()
+          set({ask:{action:'reviewSend',reviewMeta:{mode:'fix',finding,index,value},reviewRequest:{action:'reviewSend',snapshot:review.snapshot,path:finding.path,side:finding.side,line:finding.line,endLine:finding.line,staged,mode:'fix',body:finding.body,name:finding.title,value,...reviewExclude()}},typed:'',notice:'',error:''})
+        })
+      }
+      async function submitReview(request){
+        const req=request.reviewRequest
+        if(!req||typeof req!=='object')throw Error(t('aiChanged'))
+        if(req.action==='codeReview'){
+          const result=await call(req)
+          const findings=Array.isArray(result?.findings)?result.findings.map(finding=>{
+            if(!finding||typeof finding.path!=='string'||!finding.path)return null
+            const line=Number(finding.line)
+            if(!Number.isInteger(line)||line<1||(finding.side!=='old'&&finding.side!=='new'))return null
+            const severity=['info','warning','error'].includes(finding.severity)?finding.severity:'info'
+            return {path:finding.path,line,side:finding.side,severity,title:String(finding.title??''),body:String(finding.body??'')}
+          }).filter(Boolean):[]
+          const staged=typeof result?.staged==='boolean'?result.staged:(stateRef.current.data?.staged?.length>0)
+          set({review:{snapshot:req.snapshot,staged,summary:String(result?.summary??''),findings},findingFocus:null,ask:null,notice:t('aiReviewDone'),error:''})
+          return
+        }
+        if(req.action==='reviewSend'){
+          const result=await call(req)
+          if(result?.sent!==true)throw Error(t('reviewSendFailed'))
+          const patch={ask:null,notice:t('reviewSent'),error:''}
+          if(req.mode==='selection')patch.selection={side:'new',start:'',end:'',open:false}
+          set(patch)
+          return
+        }
+        if(req.action==='conflictHelp'){
+          const result=await call(req)
+          set({conflictHelp:{snapshot:req.snapshot,path:req.path,summary:String(result?.summary??''),suggestion:String(result?.suggestion??'')},ask:null,notice:'',error:''})
+          return
+        }
+      }
+      function locateFinding(finding,index){
+        const current=stateRef.current, review=current.review, currentData=current.data
+        if(!review||!currentData||review.snapshot!==currentData.snapshot)return
+        const group=reviewGroupFor(finding.path,!!review.staged)
+        if(!group)return
+        set({findingFocus:{index,path:finding.path,side:finding.side,line:finding.line}})
+        load('status',{action:'diff',path:finding.path,staged:group==='staged'})
+      }
       function load(tab=s.tab,request){return task(async()=>{
         if(!request)return refresh(tab)
         if(['wtCreate','wtSwitch','wtRemove','wtTransfer'].includes(request.action))return submitWorktree(request)
+        if(['codeReview','reviewSend','conflictHelp'].includes(request.action))return submitReview(request)
         const {header:ignoredPreviewHeader,rows:ignoredPreviewRows,...wireRequest}=request
         const {action,value,path}=request
         if(action==='diff'||action==='show'||action==='branchDiff'){
@@ -995,7 +1166,7 @@ export function createWorkbench(R,accounts,settings,preferences){
           const parsed=parsePatch(text)
           hunkRefs.current=[]
           set({detail:null})
-          return set({changeIndex:0,fileHistory:null,detail:{title:path||value,text,path,value:action==='branchDiff'?request.value:value,staged:!!request.staged,canEdit:action!=='branchDiff'&&path&&!files.some(f=>f.path===path&&f.code==='D'),action,ignoreWhitespace:request.ignoreWhitespace===true,code:entry?.code||null,patchable:action==='diff'&&entry?.code==='M'&&!request.ignoreWhitespace&&!parsed.tooLarge,hunks:parsed}})
+          return set({changeIndex:0,fileHistory:null,commentDraft:null,selection:{side:'new',start:'',end:'',open:false},detail:{title:path||value,text,path,value:action==='branchDiff'?request.value:value,staged:!!request.staged,canEdit:action!=='branchDiff'&&path&&!files.some(f=>f.path===path&&f.code==='D'),action,ignoreWhitespace:request.ignoreWhitespace===true,code:entry?.code||null,patchable:action==='diff'&&entry?.code==='M'&&!request.ignoreWhitespace&&!parsed.tooLarge,snapshot:data?.snapshot,hunks:parsed}})
         }
         if(action==='commitInfo')return selectHistoryCommit(value)
         if(action==='lastTurnDiff'){
@@ -1215,6 +1386,7 @@ export function createWorkbench(R,accounts,settings,preferences){
       function status() {
         if(data.empty) return h('section',null,h('p',null,t('empty')),row(btn(t('repositories')+' · '+s.repos.length+' / '+t('clone'),()=>set({page:'repositories'}),false,'active'),btn(t('init'),()=>ask('init'))),...s.repos.map(repo=>btn(repo,()=>task(()=>refresh('status',repo)))))
         const blocked=!!data.conflict.length, offline=!data.remotes.length
+        const reviewable=!!(data.staged.length||data.modified.length)
         const pathFilter=s.filter.toLowerCase(),filtered=!!(s.filter||s.group)
         const keys=['conflict','staged','modified','untracked'].filter(k=>data[k].length)
         const visibleGroups=keys.filter(k=>!s.group||s.group===k).map(k=>[k,data[k].filter(f=>f.path.toLowerCase().includes(pathFilter))])
@@ -1227,7 +1399,7 @@ export function createWorkbench(R,accounts,settings,preferences){
         return h(R.Fragment,null,
           h('div',{className:'statusPage'},
           h('section',{className:'statusOverview'},row(h(GitIcon,{size:18}),h('h2',null,data.branch),sync),
-            h('div',{className:'statusActions'},btn(t('fetch'),()=>ask('fetch'),offline),
+            h('div',{className:'statusActions'},btn(t('aiReview'),openCodeReview,!reviewable,'active',reviewable?t('aiReview'):t('aiReviewNone')),btn(t('fetch'),()=>ask('fetch'),offline),
               btn(t('pull'),()=>ask('pull'),offline||!data.upstream,data.behind&&!data.ahead&&!offline?'push':''),
               btn(t('push'),()=>task(pushReview),offline||s.amending||data.head==='(initial)'||data.branch==='(detached)',!offline&&data.ahead&&!data.behind?'push':''),offline&&btn(t('configure'),()=>task(credentials),false,'push'))),
           data.merging&&h('section',null,grow(t(blocked?'merging':'pending')),btn(t('abortMerge'),()=>ask('abortMerge'),false,'bad')),
@@ -1235,6 +1407,7 @@ export function createWorkbench(R,accounts,settings,preferences){
             row(btn(t('stageAll'),()=>ask('stage'),blocked||!(data.modified.length+data.untracked.length)||filtered),btn(t('unstageAll'),()=>ask('unstage'),blocked||!data.staged.length||filtered),data.modified.length>0&&btn(t('revertAll'),()=>ask('revertAll'),blocked||filtered,'bad'),
               btn(t('prepareCommit')+' · '+data.staged.length,()=>{const panel=composer.current;panel.open=true;panel.scrollIntoView({block:'nearest'});panel.querySelector?.('textarea')?.focus()},false,'active'))),
           !changed&&!data.merging&&h('section',{className:'statusEmpty'},h('strong',{className:'ok'},'✓ '+t('clean')),h('p',null,t('cleanHint')),btn(t('history'),()=>load('history'))),
+          reviewPanel(),
           changed&&h('div',{className:'split'},h('div',{className:'files'},h('div',{className:'row fileTools'},input('filter','filter'),btn(t('tree'),()=>setTreeMode(true),false,treeMode?'active':''),btn(t('flat'),()=>setTreeMode(false),false,!treeMode?'active':'')),filtered&&row(h('small',null,t('filtered')),btn(t('resetFilters'),()=>set({filter:'',group:''}))),
               visibleGroups.map(([k,files])=>files.length?changes(k,files):null),!visibleGroups.some(([,files])=>files.length)&&h('p',null,t('none'))),preview()),
           (changed||data.merging||data.lastMessage||s.msg.trim())&&h('details',{ref:composer,className:'composer',open:!!changed||data.merging||s.amending||!!s.msg.trim()},
@@ -1362,6 +1535,7 @@ export function createWorkbench(R,accounts,settings,preferences){
       }
       const back=()=>set({[s.ask?'ask':s.page?'page':s.menu?'menu':s.detail?'detail':'commit']:null,error:'',notice:''})
       function review(){
+        if(['codeReview','reviewSend','conflictHelp'].includes(s.ask.action))return reviewActionPanel(s.ask)
         const {action:a,value,path,hash,mode,name,email,includeUntracked,staged,base,title,body,remote}=s.ask
         const ds=draftSource()
         const risky=['deleteRemote','remoteRemove','deleteUntracked','drop','clear','abortMerge','revert','revertAll','deleteTag','discardHunk'].includes(a)
@@ -1438,11 +1612,121 @@ export function createWorkbench(R,accounts,settings,preferences){
         const move=step=>{if(hunks.length)set({changeIndex:Math.max(0,Math.min(hunks.length-1,index+step))})}
         const toggleWhitespace=()=>load(s.tab,{action:d.action||'diff',value:d.value,path:d.path,staged:d.staged,ignoreWhitespace:!d.ignoreWhitespace})
         const copyLineButton=code=>h('button',{type:'button',className:'copyLine',title:t('copyLine'),'aria-label':t('copyLine'),onClick:()=>copyValue(code,'copyLine')},'⧉')
-        const unifiedRow=(row,j)=>h('div',{key:j,className:'diffLine '+(row.kind==='add'?'add':row.kind==='del'?'del':row.kind==='meta'?'meta':'')},
-          h('span',{className:'lineNumber'},row.oldLine??row.newLine??''),h('span',{className:'lineText'},row.content||' '),row.code!==undefined&&copyLineButton(row.code))
+        const currentRevision=data?.snapshot
+        const detailFresh=!!d.snapshot&&d.snapshot===currentRevision
+        const detailScope=d.action==='diff'?(d.staged?'staged':'worktree'):d.action==='show'?'show:'+(d.value||''):d.action==='branchDiff'?'compare:'+(d.value||''):String(d.action||'')
+        const review=s.review
+        const markersAllowed=d.action==='diff'&&!d.ignoreWhitespace&&detailFresh&&!!review&&review.snapshot===currentRevision&&!!review.staged===!!d.staged
+        const canComment=detailFresh&&!!d.text&&!parsed.tooLarge&&!d.ignoreWhitespace
+        const trackedSelection=selectionAllowed(d,data)
+        const canSelectLine=trackedSelection&&detailFresh&&!busy
+        const selection=s.selection||{side:'new',start:'',end:'',open:false}
+        const updateSelection=patch=>set({selection:{...stateRef.current.selection,...patch}})
+        const anchorKey=(side,line)=>d.path+'\u0000'+(d.staged?'s':'w')+'\u0000'+side+'\u0000'+line+'\u0000'+detailScope
+        const anchorFor=(side,line)=>({path:d.path,side,line,staged:!!d.staged,snapshot:d.snapshot,scope:detailScope})
+        const sameAnchor=(comment,side,line)=>comment.path===d.path&&comment.side===side&&comment.line===line&&comment.snapshot===currentRevision&&comment.snapshot===d.snapshot&&!!comment.staged===!!d.staged&&(comment.scope||(comment.staged?'staged':'worktree'))===detailScope
+        const commentFresh=comment=>detailFresh&&comment.snapshot===currentRevision&&comment.snapshot===d.snapshot&&!!comment.staged===!!d.staged&&(comment.scope||(comment.staged?'staged':'worktree'))===detailScope
+        const markersFor=(side,line)=>{
+          if(!markersAllowed)return []
+          return review.findings.map((finding,index)=>({finding,index})).filter(({finding})=>finding.path===d.path&&finding.side===side&&finding.line===line)
+        }
+        const commentsFor=(side,line)=>{
+          if(!detailFresh||!canComment)return []
+          return s.comments.filter(comment=>sameAnchor(comment,side,line))
+        }
+        const openDraft=(side,line,anchor)=>{
+          const same=s.commentDraft&&s.commentDraft.anchor===anchor
+          set({commentDraft:same?null:{...anchorFor(side,line),anchor,text:''}})
+        }
+        const saveComment=()=>{
+          const current=stateRef.current,draft=current.commentDraft
+          if(!draft||!draft.text.trim())return
+          const comment={id:++commentSeq.current,path:draft.path,side:draft.side,line:draft.line,snapshot:draft.snapshot,staged:!!draft.staged,scope:draft.scope,text:draft.text.trim()}
+          set({comments:[...current.comments,comment],commentDraft:null})
+        }
+        const deleteComment=id=>{const current=stateRef.current;set({comments:current.comments.filter(comment=>comment.id!==id)})}
+        const commentButton=(side,line,anchor)=>h('button',{type:'button',className:'commentAction','data-comment-action':side+':'+line,title:t('addComment')+' · '+side+' '+line,'aria-label':t('addComment')+' · '+side+' '+line,onClick:e=>{e?.stopPropagation?.();openDraft(side,line,anchor)}},'✎')
+        const lineExtras=(side,line,anchor)=>{
+          const nodes=[]
+          for(const {finding,index:fi} of markersFor(side,line)){
+            const active=s.findingFocus&&s.findingFocus.index===fi
+            nodes.push(h('button',{key:'finding-'+fi,type:'button',className:'findingMarker sev-'+finding.severity+(active?' active':''),'data-review-marker':'','data-finding-index':String(fi),'data-anchor':side+':'+line,title:t('requestFix')+' · '+finding.title,ref:el=>{const key=anchor+'|'+fi;if(el)markerRefs.current[key]=el;else delete markerRefs.current[key]},onClick:()=>openFixConfirm(finding,fi)},
+              h('span',{className:'findingSev'},t('severity'+finding.severity[0].toUpperCase()+finding.severity.slice(1))),h('span',null,finding.title)))
+          }
+          for(const comment of commentsFor(side,line)){
+            nodes.push(h('div',{key:'comment-'+comment.id,className:'inlineComment','data-comment-id':String(comment.id),'data-anchor':side+':'+line},
+              h('span',{className:'grow'},comment.text),
+              h('button',{type:'button',className:'commentDelete',title:t('deleteComment'),'aria-label':t('deleteComment')+' · '+comment.id,onClick:()=>deleteComment(comment.id)},'×')))
+          }
+          const draft=s.commentDraft&&s.commentDraft.anchor===anchor?s.commentDraft:null
+          if(draft){
+            nodes.push(h('div',{key:'draft-'+anchor,className:'commentDraft','data-comment-draft':''},
+              h('textarea',{rows:2,value:draft.text,placeholder:t('commentPlaceholder'),'aria-label':t('commentText'),onChange:e=>{const current=stateRef.current;if(current.commentDraft&&current.commentDraft.anchor===anchor)set({commentDraft:{...current.commentDraft,text:e.target.value}})}}),
+              h('div',{className:'row'},btn(t('saveComment'),saveComment,!draft.text.trim()),btn(t('cancel'),()=>set({commentDraft:null})))))
+          }
+          return nodes
+        }
+        const selectionRange=()=>{
+          const start=Number(selection.start),end=Number(selection.end)
+          if(!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<1)return null
+          return {line:Math.min(start,end),endLine:Math.max(start,end)}
+        }
+        const selRange=selectionRange()
+        const selLines=selRange?selectLines(parsed,selection.side==='old'?'old':'new',selRange.line,selRange.endLine):null
+        const selMissing=!!selRange&&selLines===null
+        const selValue=selLines?selLines.join('\n'):''
+        const selTooBig=!!selLines&&(selLines.length>30||selValue.length>6000)
+        const selReady=!!selRange&&!!selLines&&selLines.length>0&&!selTooBig
+        const inSelection=(side,line)=>{
+          if(!canSelectLine||!selection.open||selection.side!==side||!selRange)return false
+          return line>=selRange.line&&line<=selRange.endLine
+        }
+        const startDrag=(side,line,e)=>{
+          if(!canSelectLine)return
+          if(e?.target?.closest?.('button'))return
+          if(e?.button!==undefined&&e.button!==0)return
+          dragRef.current={side,line,moved:false}
+        }
+        const extendDrag=(side,line)=>{
+          const start=dragRef.current
+          if(!start||start.side!==side)return
+          if(start.line!==line)start.moved=true
+          if(!start.moved)return
+          set({selection:{open:true,side,start:String(Math.min(start.line,line)),end:String(Math.max(start.line,line))}})
+        }
+        const finishDrag=(side,line)=>{
+          const start=dragRef.current
+          if(!start)return
+          dragRef.current=null
+          if(start.side!==side)return
+          if(start.line!==line)start.moved=true
+          if(!start.moved)return
+          set({selection:{open:true,side,start:String(Math.min(start.line,line)),end:String(Math.max(start.line,line))}})
+        }
+        const dragProps=(side,line)=>canSelectLine?{onMouseDown:e=>startDrag(side,line,e),onMouseEnter:()=>extendDrag(side,line),onMouseUp:()=>finishDrag(side,line)}:{}
+        const unifiedRow=(row,j)=>{
+          const kind=row.kind==='add'?'add':row.kind==='del'?'del':row.kind==='meta'?'meta':''
+          const anchorSide=row.kind==='del'?'old':'new'
+          const line=anchorSide==='old'?row.oldLine:row.newLine
+          const canAnchor=detailFresh&&line!==undefined&&(row.kind==='add'||row.kind==='del'||row.kind==='ctx')
+          const anchor=canAnchor?anchorKey(anchorSide,line):''
+          return h(R.Fragment,{key:'u'+j},
+            h('div',{key:'row'+j,className:'diffLine '+kind+(canAnchor&&inSelection(anchorSide,line)?' selectedRange':''),'data-side':canAnchor?anchorSide:undefined,'data-line':canAnchor?line:undefined,...(canAnchor?dragProps(anchorSide,line):{})},
+              h('span',{className:'lineNumber'},row.oldLine??row.newLine??''),h('span',{className:'lineText'},row.content||' '),
+              canAnchor&&canComment&&commentButton(anchorSide,line,anchor),row.code!==undefined&&copyLineButton(row.code)),
+            ...(canAnchor?lineExtras(anchorSide,line,anchor):[]))
+        }
         const sideRow=(row,side,key)=>{
           const kind=row.kind==='add'?'add':row.kind==='del'?'del':''
-          return h('div',{key,className:'numberedLine '+kind},h('span',{className:'lineNumber'},(side==='left'?row.oldLine:row.newLine)??''),h('span',{className:'lineContent'},row.content||' '),row.code!==undefined&&copyLineButton(row.code))
+          const anchorSide=side==='left'?'old':'new'
+          const line=anchorSide==='old'?row.oldLine:row.newLine
+          const canAnchor=detailFresh&&line!==undefined&&(row.kind==='add'||row.kind==='del'||row.kind==='ctx')
+          const anchor=canAnchor?anchorKey(anchorSide,line):''
+          return h(R.Fragment,{key},
+            h('div',{key:'row-'+key,className:'numberedLine '+kind+(canAnchor&&inSelection(anchorSide,line)?' selectedRange':''),'data-side':canAnchor?anchorSide:undefined,'data-line':canAnchor?line:undefined,...(canAnchor?dragProps(anchorSide,line):{})},
+              h('span',{className:'lineNumber'},(side==='left'?row.oldLine:row.newLine)??''),h('span',{className:'lineContent'},row.content||' '),
+              canAnchor&&canComment&&commentButton(anchorSide,line,anchor),row.code!==undefined&&copyLineButton(row.code)),
+            ...(canAnchor?lineExtras(anchorSide,line,anchor):[]))
         }
         const hunkView=(hunk,i)=>{
           const meta=hunk.rows.filter(row=>row.kind==='meta')
@@ -1468,6 +1752,38 @@ export function createWorkbench(R,accounts,settings,preferences){
         const content=!d.text?h('pre',null,t('nodiff')):parsed.tooLarge?h('div',{className:'placeholder'},t('diffTooLarge')):hunks.length===0?
           h('pre',null,d.text.split('\n').map((x,i)=>h('div',{key:i,className:x.startsWith('+')?'ok':x.startsWith('-')?'bad':x.startsWith('@@')?'accent':''},x||' '))):
           h(R.Fragment,null,parsed.header.trim()?h('pre',{className:'diffHeader'},parsed.header):null,hunks.map(hunkView))
+        const conflictFile=d.action==='diff'&&(data?.conflict||[]).some(file=>file.path===d.path)
+        const help=s.conflictHelp&&s.conflictHelp.path===d.path?s.conflictHelp:null
+        const helpFresh=!!help&&help.snapshot===currentRevision&&detailFresh
+        const conflictPanel=conflictFile&&h('div',{className:'conflictAiPanel'},
+          h('div',{className:'row'},h('strong',{className:'grow'},t('conflictSuggestion')),
+            btn(t('conflictAi'),()=>openConflictHelp(d.path),!detailFresh,'active'),
+            btn(t('conflictAsk'),()=>openConflictAsk(d.path),!detailFresh)),
+          help?(!helpFresh?h('p',{className:'bad'},t('conflictStaleHint')):h(R.Fragment,null,
+            h('p',null,h('strong',null,t('conflictSummary')+' · '),help.summary),
+            h('pre',{'data-conflict-suggestion':'','aria-label':t('conflictSuggestion')},help.suggestion))):h('p',{className:'sub'},t('conflictNone')))
+        const fileComments=s.comments.filter(comment=>comment.path===d.path)
+        const staleComments=fileComments.filter(comment=>!commentFresh(comment))
+        const commentsSummary=fileComments.length>0&&h('details',{className:'commentList'},
+          h('summary',null,t('commentsLocal')+' · '+fileComments.length+(staleComments.length?' · '+t('commentsStaleTag')+' '+staleComments.length:'')),
+          fileComments.map(comment=>{
+            const fresh=commentFresh(comment)
+            return h('div',{key:comment.id,className:'commentItem','data-comment-item':String(comment.id)},
+              h('span',{className:'grow'},(fresh?'':'['+t('commentsStaleTag')+'] ')+t(comment.side==='old'?'sideOld':'sideNew')+' · '+comment.line+' · '+comment.text),
+              h('button',{type:'button',className:'commentDelete',title:t('deleteComment'),'aria-label':t('deleteComment')+' · list '+comment.id,onClick:()=>deleteComment(comment.id)},'×'))
+          }))
+        const selectionPanel=trackedSelection&&detailFresh&&selection.open&&h('div',{className:'selectionPanel',role:'group','aria-label':t('selectionTitle')},
+          h('div',{className:'row'},
+            h('label',null,t('selectionSide'),h('select',{value:selection.side==='old'?'old':'new',disabled:busy,'aria-label':t('selectionSide'),onChange:e=>updateSelection({side:e.target.value})},h('option',{key:'new',value:'new'},t('sideNew')),h('option',{key:'old',value:'old'},t('sideOld')))),
+            h('label',null,t('selectionStart'),h('input',{type:'number',min:1,value:selection.start,disabled:busy,'aria-label':t('selectionStart'),placeholder:t('selectionStart'),onChange:e=>updateSelection({start:e.target.value})})),
+            h('label',null,t('selectionEnd'),h('input',{type:'number',min:1,value:selection.end,disabled:busy,'aria-label':t('selectionEnd'),placeholder:t('selectionEnd'),onChange:e=>updateSelection({end:e.target.value})}))),
+          h('p',{className:'sub'},t('selectionHint')),
+          !selRange?h('p',{className:'sub'},t('selectionInvalid')):selMissing?h('p',{className:'sub'},t('selectionMissing')):selLines.length===0?h('p',{className:'sub'},t('selectionEmpty')):selTooBig?h('p',{className:'bad'},t('selectionLimit')):
+            h('div',{className:'selectionPreview'},h('strong',null,t('selectionPreview')+' · '+t('selectionCount',{count:selLines.length})),
+              h('pre',{'data-selection-preview':'','aria-label':t('selectionPreview')},selValue)),
+          h('div',{className:'row'},btn(t('sendSelection'),openSelectionConfirm,!selReady)))
+        const staleDiff=d.action==='diff'&&!detailFresh
+        const reviewable=!!(data?.staged?.length||data?.modified?.length)
         return h('div',{className:'viewer'},row(grow(d.title),d.path&&copy(d.path),d.path&&btn(t('lineHistory'),()=>openFileHistory(d.path),false,s.fileHistory?.path===d.path?'active':''),d.canEdit&&btn(t('currentFile'),()=>load(s.tab,{action:'edit',path:d.path}))),
           h('div',{className:'diffTools row'},
             btn('↑ '+t('prevChange'),()=>move(-1),!hunks.length||index<=0),
@@ -1475,8 +1791,12 @@ export function createWorkbench(R,accounts,settings,preferences){
             hunks.length>0&&h('small',{className:'count'},(index+1)+' / '+hunks.length),
             btn(t('sideBySide'),()=>setSideBySide(true),false,sideBySide?'active':''),
             btn(t('unified'),()=>setSideBySide(false),false,!sideBySide?'active':''),
-            btn(t('ignoreWhitespace'),toggleWhitespace,false,d.ignoreWhitespace?'active':'')),
+            btn(t('ignoreWhitespace'),toggleWhitespace,false,d.ignoreWhitespace?'active':''),
+            s.tab==='status'&&d.action==='diff'&&btn(t('aiReview'),openCodeReview,!reviewable,'active',reviewable?t('aiReview'):t('aiReviewNone')),
+            trackedSelection&&detailFresh&&btn(t('selectCode'),()=>updateSelection({open:!stateRef.current.selection.open}),false,selection.open?'active':'')),
           d.ignoreWhitespace&&d.code==='M'&&h('small',null,t('whitespaceNote')),
+          staleDiff&&h('p',{className:'notice bad',role:'status'},t('aiReviewStaleHint')),
+          selectionPanel,conflictPanel,commentsSummary,
           historyPanel,
           h('div',{className:'patch',key:d.title+String(d.staged),tabIndex:0,'aria-label':t('preview')},content))
       }
@@ -1721,6 +2041,69 @@ export function createWorkbench(R,accounts,settings,preferences){
                     actionButton('wtTransfer','wtTransfer',tree,transferDisabled,'active',transferTitle),
                     actionButton('wtRemove','wtRemove',tree,removeDisabled,'bad',removeTitle)))
               }))))
+      }
+      function reviewPanel(){
+        const review=s.review
+        if(!review||!data)return null
+        const stale=review.snapshot!==data.snapshot
+        const findings=review.findings||[]
+        return h('section',{className:'aiReviewPanel','data-review-snapshot':review.snapshot,role:'region','aria-label':t('aiReview')},
+          h('div',{className:'row'},h('strong',{className:'grow'},t('aiReview')),
+            h('span',{className:'prBadge'},t(review.staged?'aiReviewStaged':'aiReviewWorktree')),
+            stale&&h('span',{className:'prBadge failure'},t('aiReviewStale')),
+            btn(t('aiReviewRerun'),openCodeReview,false,'active')),
+          stale&&h('p',{className:'bad'},t('aiReviewStaleHint')),
+          review.summary&&h('div',{className:'box'},h('strong',null,t('aiReviewSummary')),h('p',{className:'findingBody'},review.summary)),
+          h('p',{className:'sub'},t('aiReviewFindings')+' · '+findings.length),
+          findings.length===0&&h('p',{className:'sub'},t('aiReviewNoFindings')),
+          findings.length>0&&h('div',{className:'findingList'},findings.map((finding,index)=>{
+            const active=s.findingFocus&&s.findingFocus.index===index&&!stale
+            const group=reviewGroupFor(finding.path,!!review.staged)
+            const filtered=!!(s.detail?.ignoreWhitespace&&s.detail.path===finding.path)
+            const fixDisabled=stale||!group||filtered||busy
+            const fixTitle=stale?t('aiReviewStaleHint'):!group?t('reviewFileMissing'):filtered?t('selectionUnsupported'):t('requestFix')
+            return h('div',{key:String(index),className:'findingRow'+(active?' active':''),'data-finding-index':String(index),'data-finding-path':finding.path,'data-finding-side':finding.side,'data-finding-line':String(finding.line),'data-severity':finding.severity},
+              h('div',{className:'findingHead'},
+                h('span',{className:'sevBadge '+finding.severity},t('severity'+finding.severity[0].toUpperCase()+finding.severity.slice(1))),
+                h('code',null,finding.path+':'+finding.line+' · '+t(finding.side==='old'?'sideOld':'sideNew')),
+                h('strong',null,finding.title),
+                btn(t('locateFinding'),()=>locateFinding(finding,index),stale||!group,'findingAction'),
+                btn(t('requestFix'),()=>openFixConfirm(finding,index),fixDisabled,'active',fixTitle)),
+              finding.body&&h('p',{className:'findingBody'},finding.body))
+          })))
+      }
+      function reviewActionPanel(ask){
+        const action=ask.action,req=ask.reviewRequest||{},meta=ask.reviewMeta||{}
+        if(action==='codeReview'){
+          const hasStaged=!!data?.staged?.length
+          const files=(hasStaged?data.staged:data?.modified||[]).map(file=>t(hasStaged?'aiReviewStaged':'aiReviewWorktree')+' · '+file.path)
+          return h('section',null,h('strong',null,t('aiReview')),
+            h('div',{className:'mono box'},t('aiReviewScope')+' · '+t(hasStaged?'aiReviewStaged':'aiReviewWorktree')+'\n'+t('reviewSnapshot')+' · '+req.snapshot+'\n'+t('aiReviewLanguage')+' · '+req.language+(req.excludePatterns?'\n'+t('aiReviewExclude')+' · '+req.excludePatterns:'')),
+            h('p',{className:'sub'},t(data?.staged?.length?'aiReviewStagedHint':'aiReviewWorktreeHint')),
+            files.length>0&&h('div',{className:'mono box'},files.join('\n')),
+            h('div',null,h('strong',null,t('aiReviewRules')),h('pre',{className:'box reviewRules'},req.rules||t('aiReviewNoRules'))),
+            h('p',{className:'bad'},t('aiReviewPrivacy')),
+            row(btn(t('cancel'),back),h('button',{type:'button',className:'active','data-confirm-action':'codeReview',onClick:()=>load(s.tab,s.ask)},t('confirm')+' · '+t('aiReviewStart'))))
+        }
+        if(action==='conflictHelp'){
+          return h('section',null,h('strong',null,t('conflictAiTitle')),
+            h('div',{className:'mono box'},t('reviewTarget')+' · '+req.path+'\n'+t('reviewSnapshot')+' · '+req.snapshot+'\n'+t('aiReviewLanguage')+' · '+req.language+(req.excludePatterns?'\n'+t('aiReviewExclude')+' · '+req.excludePatterns:'')),
+            h('p',{className:'bad'},t('conflictAiPrivacy')),
+            row(btn(t('cancel'),back),h('button',{type:'button',className:'active','data-confirm-action':'conflictHelp',onClick:()=>load(s.tab,s.ask)},t('confirm')+' · '+t('conflictAi'))))
+        }
+        const mode=req.mode||meta.mode
+        const modeLabel=mode==='selection'?t('reviewSendSelection'):mode==='fix'?t('reviewSendFix'):mode==='conflict'?t('reviewSendConflict'):String(mode||'')
+        const target=req.path+(req.side?' · '+t(req.side==='old'?'sideOld':'sideNew'):'')+(req.line?' · '+req.line+(req.endLine&&req.endLine!==req.line?'–'+req.endLine:''):'')
+        const privacy=mode==='conflict'?t('conflictAskPrivacy'):t('reviewSendPrivacy')
+        return h('section',null,
+          h('strong',null,t('reviewSend')+(modeLabel?' · '+modeLabel:'')),
+          h('div',{className:'mono box'},t('reviewMode')+' · '+modeLabel+'\n'+t('reviewTarget')+' · '+target+'\n'+t('reviewSnapshot')+' · '+req.snapshot+(mode!=='conflict'?'\n'+t('selectionSource')+' · '+t(req.staged?'aiReviewStaged':'aiReviewWorktree'):'')),
+          mode==='selection'&&h('div',{className:'reviewPreview'},h('strong',null,t('selectionPreview')),h('pre',{'data-send-preview':'','aria-label':t('selectionPreview')},req.value??'')),
+          mode==='fix'&&h(R.Fragment,null,
+            h('div',null,h('strong',null,req.name||t('fixRequestTitle')),h('p',{className:'findingBody'},req.body||'')),
+            req.value!==undefined&&h('div',{className:'reviewPreview'},h('strong',null,t('selectionPreview')),h('pre',{'data-send-preview':'','aria-label':t('selectionPreview')},req.value))),
+          h('p',{className:'bad'},privacy),
+          row(btn(t('cancel'),back),h('button',{type:'button',className:'active','data-confirm-action':'reviewSend',onClick:()=>load(s.tab,s.ask)},t('confirm')+' · '+modeLabel)))
       }
       function body() {
         if(s.ask)return review()

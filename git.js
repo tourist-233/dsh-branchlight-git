@@ -13,7 +13,7 @@ export async function withGitLocks(paths,fn) {
   for (const root of roots) locks.add(root)
   try { return await fn() } finally { for (const root of roots) locks.delete(root) }
 }
-const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo','remoteList','branchDiff'])
+const inspect = new Set(['status','branches','history','fileHistory','diff','show','commitFiles','commitInfo','stagedPatch','worktreePatch','remoteInfo','remoteList','branchDiff','conflictText','reviewPatch'])
 const guarded = new Set(['checkDivergence','rebasePush','remoteSave','remoteRemove','pushTag','amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear','restore','revert','revertAll','deleteUntracked','ignore'])
 const lines = s => s.split('\n').filter(Boolean)
 const check = (ok, message) => { if (!ok) throw Error(message) }
@@ -149,7 +149,8 @@ export async function operate(cwd, request, signal) {
       // file names are passed to stash; forcing literal paths breaks stash -u.
       const flags = args[0]==='stash' ? [] : ['--literal-pathspecs']
       const account=['push','fetch','pull','ls-remote'].includes(args[0])&&username?['-c','credential.username='+username]:[]
-      const result = await exec('git',[...flags,'-c','core.quotepath=false',...account,...args],{
+      const diffConfig=args[0]==='diff'?['-c','diff.suppressBlankEmpty=false']:[]
+      const result = await exec('git',[...flags,'-c','core.quotepath=false',...diffConfig,...account,...args],{
         cwd:root, signal, windowsHide:true, timeout:60000, maxBuffer:4*1024*1024,
         env:gitEnv
       })
@@ -200,6 +201,10 @@ export async function operate(cwd, request, signal) {
     const rawStatus = () => git('status','--porcelain=v2','--branch','--no-renames','-z','-uall')
     const refs = async () => lines(await git('for-each-ref','--format=%(refname)','refs/heads','refs/remotes','refs/tags'))
     const patch = ['--no-color','--no-ext-diff','--no-textconv']
+    // Reviewed coordinates and the displayed tracked diff must use the same
+    // unambiguous headers and line markers regardless of local diff preferences.
+    const unified = [...patch,'--no-relative','--no-renames','--word-diff=none','--src-prefix=a/','--dst-prefix=b/',
+      '--output-indicator-new=+','--output-indicator-old=-','--output-indicator-context= ','--unified=3']
     const stamps = new Map()
     let refRows = []
     async function capture() {
@@ -232,6 +237,26 @@ export async function operate(cwd, request, signal) {
     const state = action==='status' || action==='branchDiff' || action==='remoteInfo' || action==='remoteList' || (write && snapshot!==undefined) ? await capture() : null
     if (write && snapshot!==undefined) check(state.snapshot===snapshot,stale)
     const status = async () => state || parse(await rawStatus())
+    if (action==='conflictText') {
+      const s=await status()
+      check(contains(s.conflict,path),'文件不再处于冲突状态，请刷新。')
+      const {file,stat}=await regular(root,path)
+      check(stat.nlink===1n && stat.size<=32768n,'仅支持不超过 32 KiB 的普通文本冲突文件。')
+      const handle=await open(file,'r')
+      try {
+        const opened=await handle.stat({bigint:true})
+        check(opened.isFile()&&stamp(opened)===stamp(stat)&&relative(root,await realpath(file))===path.split('/').join(sep),stale)
+        const buffer=Buffer.alloc(32769)
+        const {bytesRead}=await handle.read(buffer,0,buffer.length,0)
+        check(bytesRead===Number(stat.size)&&stamp(await handle.stat({bigint:true}))===stamp(stat),stale)
+        let text
+        try {text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(buffer.subarray(0,bytesRead))}
+        catch {throw Error('仅支持 UTF-8 文本冲突文件。')}
+        check(!text.includes('\0'),'仅支持 UTF-8 文本冲突文件。')
+        return text
+      } finally {await handle.close()}
+    }
+    if(action==='reviewPatch')return git('diff',...unified,'--diff-filter=ACDMRT','--ignore-submodules=all',...(staged?['--cached']:[]),'--')
     // Use the same target for display and push. An untracked branch publishes
     // to origin, even if the repository contains some other remote.
     function destination(s) {
@@ -392,7 +417,7 @@ export async function operate(cwd, request, signal) {
         check(stat.size <= 2097152n, 'Over 2 MiB; use an external diff viewer.')
         return git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),'--no-index','--','/dev/null',path)
       }
-      const raw=await git('diff',...patch,...(ignoreWhitespace===true?['--ignore-all-space']:[]),...(staged?['--cached']:[]),'--',path)
+      const raw=await git('diff',...unified,...(ignoreWhitespace===true?['--ignore-all-space']:[]),...(staged?['--cached']:[]),'--',path)
       check(Buffer.byteLength(raw,'utf8')<=2097152,'Over 2 MiB; use an external diff viewer.')
       return raw
     }

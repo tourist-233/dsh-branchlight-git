@@ -61,6 +61,17 @@ test('PR and worktree preferences validate, and batch six exports, imports atomi
   assert.equal(store.get('branchlight-git:accounts:v1'),'[{"secret":"keep"}]')
 })
 
+test('custom review rules are a bounded AI preference with local export and reset support',()=>{
+  const values=new Map()
+  const prefs=createPreferences({},{getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)})
+  assert.equal(prefs.items.find(item=>item.key==='reviewRules').group,'ai')
+  prefs.save({reviewRules:'检查空值\nReview error paths'})
+  assert.throws(()=>prefs.save({reviewRules:'a'.repeat(2001)}),error=>error.code==='INVALID_PREFERENCE'&&error.key==='reviewRules')
+  const exported=prefs.exportData()
+  prefs.reset('ai');assert.equal(prefs.get().reviewRules,'')
+  prefs.importData(exported);assert.equal(prefs.get().reviewRules,'检查空值\nReview error paths')
+})
+
 test('shipped DSH client matches the settings and workbench sources',async()=>{
   const entry=await readFile(new URL('./client.js',import.meta.url),'utf8')
   assert.ok(entry.replace(/\r\n/g,'\n')===bundle(),'Rebuild with node build-client.mjs')

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 
 // A small synchronous hook runner catches render-time errors without a browser.
-function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false,wtFull=true,wtReject={},wtRejectDirectory={},prefs={},storage=new Map(),historyInitial=null,historyExtra=[],prBaseBranches=['develop','release'],prDefaultBranch='main',wtKeepNewTree=true}={}){
+function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=false,wtFull=true,wtReject={},wtRejectDirectory={},prefs={},storage=new Map(),historyInitial=null,historyExtra=[],prBaseBranches=['develop','release'],prDefaultBranch='main',wtKeepNewTree=true,diffs={},codeReviewResult=null,conflictHelpResult=null,reviewSendResult=null,rejectReviewSend=false,reviewStaged=undefined}={}){
   let hooks=[],cursor=0,pendingEffect=[],tree,rendering=false
   const calls=[],opened=[],tabDefs=[],localeMaps={}
   let wtRev=1
@@ -71,10 +71,26 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       assert.equal(route,'branchlight-git/operate')
       const action=payload.request.action
       calls.push({...payload.request})
-      const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','title','body','base','branch','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace','directory'])
+      const allowed=new Set(['action','repo','workspace','path','value','hash','mode','snapshot','name','email','language','remote','username','provider','host','title','body','base','branch','staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace','directory','rules','side','line','endLine'])
       for(const key of ['prompt','template','conventional','stagedOnly','excludePatterns'])allowed.add(key)
       if(Object.keys(payload.request).some(key=>!allowed.has(key)))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
       if(payload.request.directory!==undefined&&!['wtList','wtScan','wtCreate'].includes(action))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
+      if(payload.request.side!==undefined&&!['old','new'].includes(payload.request.side))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
+      if(['line','endLine'].some(key=>payload.request[key]!==undefined&&(!Number.isInteger(payload.request[key])||payload.request[key]<1)))return {ok:false,error:{message:'Invalid or unsupported Git request'}}
+      if(action==='codeReview'){
+        const base=typeof codeReviewResult==='function'?codeReviewResult(payload.request):codeReviewResult
+        const value=base||{summary:'Review summary',findings:[{path:'src/app.js',line:1,side:'new',severity:'warning',title:'Guard input',body:'Validate the value'},{path:'src/lib/tool.js',line:1,side:'new',severity:'info',title:'Naming',body:'Rename variable'}]}
+        return {ok:true,value:{staged:reviewStaged!==undefined?reviewStaged:status.staged.length>0,...value}}
+      }
+      if(action==='reviewSend'){
+        if(rejectReviewSend)return {ok:false,error:{message:'会话正在运行，暂时无法发送。'}}
+        const value=typeof reviewSendResult==='function'?reviewSendResult(payload.request):(reviewSendResult||{sent:true})
+        return {ok:true,value}
+      }
+      if(action==='conflictHelp'){
+        const value=typeof conflictHelpResult==='function'?conflictHelpResult(payload.request):(conflictHelpResult||{summary:'Conflict summary',suggestion:'Keep both sides carefully'})
+        return {ok:true,value}
+      }
       if(action==='draft')return {ok:true,value:'Generated commit'}
       if(action==='credentialManager')return {ok:true,value:{ok:true}}
       if(action==='repositories')return {ok:true,value:{workspace:wtState.workspace,repos:['.']}}
@@ -88,7 +104,8 @@ function harness({rejectPush=false,rejectMore=false,slowOlder=false,slowReview=f
       if(action==='diff'){
         if(slowReview&&payload.request.path==='src/lib/tool.js'){await new Promise(resolve=>setTimeout(resolve,40));return {ok:true,value:patch.replace('+new','+late')}}
         if(slowReview&&payload.request.path==='src/app.js')return {ok:true,value:patch.replace('+new','+fast')}
-        return {ok:true,value:patch}
+        const custom=diffs[payload.request.path+(payload.request.staged?':staged':'')]??diffs[payload.request.path]
+        return {ok:true,value:custom??patch}
       }
       if(action==='fileHistory')return {ok:true,value:fileHistory}
       if(action==='commitInfo'){
@@ -245,6 +262,9 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,15))
 function attr(tree,key,value){let found;walk(tree,node=>{if(node.props?.[key]===value)found=node});return found}
 const checkboxFor=(tree,label)=>{let found;walk(tree,node=>{if(found)return;if(node.type==='label'&&textOf(node).includes(label)){walk(node.props?.children,child=>{if(!found&&child.type==='input'&&child.props?.type==='checkbox')found=child})}});return found}
 const detailsBySummary=(tree,text)=>{let found;walk(tree,node=>{if(!found&&node.type==='details'&&textOf(node).includes(text))found=node});return found}
+const byProps=(tree,predicate)=>{let found;walk(tree,node=>{if(!found&&predicate(node))found=node});return found}
+const allByProps=(tree,predicate)=>{const list=[];walk(tree,node=>{if(predicate(node))list.push(node)});return list}
+const confirmButton=(tree,action)=>byProps(tree,node=>node.type==='button'&&node.props?.['data-confirm-action']===action)
 
 test('search and edit typed preferences without searching saved text or dispatching Git writes',async()=>{
   const h=harness({prefs:{commitTemplate:'private-example'}});h.renderMain();await tick()
@@ -1387,4 +1407,251 @@ test('worktree labels ship in both Chinese and English',()=>{
   assert(h.localeMaps.zh.wtBound.includes('{count}')&&h.localeMaps.en.wtBound.includes('{count}'))
   assert(h.localeMaps.zh.wtPromptSwitch.includes('{branch}')&&h.localeMaps.en.wtPromptSwitch.includes('{branch}'))
   assert(h.localeMaps.zh.wtSizeSummary.includes('{count}')&&h.localeMaps.en.wtSizeSummary.includes('{count}'))
+})
+
+test('AI code review button is visible in status and diff, confirms scope and rules, and lists findings',async()=>{
+  const h=harness({prefs:{language:'en',reviewRules:'Focus on null checks',excludePatterns:'private/*'}})
+  h.renderConversation('local-session');await tick()
+  assert(button(h.tree,'aiReview'),'AI review is reachable from status')
+  assert(!h.calls.some(call=>call.action==='codeReview'),'nothing is sent before the user asks')
+  await button(h.tree,'aiReview').props.onClick()
+  let text=textOf(h.tree)
+  assert(text.includes('aiReviewPrivacy')&&text.includes('Focus on null checks')&&text.includes('reviewSnapshot')&&text.includes('aiReviewStaged')&&text.includes('src/app.js'),'confirmation shows scope, rules, snapshot and impact')
+  assert(!h.calls.some(call=>call.action==='codeReview'),'review waits for confirmation')
+  await button(h.tree,'cancel').props.onClick()
+  assert(!h.calls.some(call=>call.action==='codeReview'))
+  await button(h.tree,'aiReview').props.onClick()
+  assert.equal(textOf(confirmButton(h.tree,'codeReview')),'confirm · aiReviewStart')
+  await confirmButton(h.tree,'codeReview').props.onClick();await tick()
+  const request=h.calls.find(call=>call.action==='codeReview')
+  assert.equal(request.snapshot,'test');assert.equal(request.language,'en');assert.equal(request.rules,'Focus on null checks');assert.equal(request.excludePatterns,'private/*');assert.equal(request.staged,undefined)
+  const panel=byProps(h.tree,node=>node.props?.className==='aiReviewPanel')
+  assert(panel&&panel.props['data-review-snapshot']==='test')
+  assert(textOf(panel).includes('Review summary')&&textOf(panel).includes('Guard input')&&textOf(panel).includes('Validate the value')&&textOf(panel).includes('Naming'))
+  assert(textOf(panel).includes('aiReviewFindings · 2'))
+  assert(!h.calls.some(call=>['stage','unstage','commit','commitPush','stageHunk','discardHunk'].includes(call.action)),'review never writes Git state')
+  await button(h.tree,'app.js').props.onClick();await tick()
+  assert(button(h.tree,'aiReview'),'AI review is also reachable from the diff toolbar')
+  const work=harness({codeReviewResult:{summary:'No staged findings',findings:[]}})
+  work.status.staged=[]
+  work.renderConversation('local-session');await tick()
+  await button(work.tree,'aiReview').props.onClick()
+  assert(textOf(work.tree).includes('aiReviewWorktree')&&textOf(work.tree).includes('aiReviewNoRules'))
+  await confirmButton(work.tree,'codeReview').props.onClick();await tick()
+  const workReq=work.calls.find(call=>call.action==='codeReview')
+  assert.equal(workReq.rules,'');assert.equal(workReq.language,'zh')
+  const workPanel=byProps(work.tree,node=>node.props?.className==='aiReviewPanel')
+  assert(textOf(workPanel).includes('aiReviewWorktree')&&textOf(workPanel).includes('aiReviewNoFindings'))
+})
+
+test('review finding markers follow exact side and line in split and unified diff, and stale snapshots leave no markers',async()=>{
+  const findings=[
+    {path:'src/app.js',line:1,side:'new',severity:'warning',title:'Guard input',body:'Validate the value'},
+    {path:'src/app.js',line:1,side:'old',severity:'error',title:'Old side issue',body:'Remove dead code'},
+    {path:'src/lib/tool.js',line:1,side:'new',severity:'info',title:'Naming',body:'Rename variable'},
+  ]
+  const h=harness({codeReviewResult:{summary:'Review summary',findings}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'aiReview').props.onClick();await confirmButton(h.tree,'codeReview').props.onClick();await tick()
+  assert.equal(allByProps(h.tree,node=>node.props?.['data-review-marker']!==undefined).length,0,'no markers before a diff is open')
+  await button(h.tree,'locateFinding').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='diff'&&call.path==='src/app.js'&&call.staged===true),'finding navigation opens the reviewed staged diff')
+  assert(textOf(h.tree).includes('leftSide')&&textOf(h.tree).includes('rightSide'),'split layout remains active')
+  let markers=allByProps(h.tree,node=>node.props?.['data-review-marker']!==undefined)
+  assert.equal(markers.length,2,'both old-side and new-side findings mark their pane')
+  assert(markers.some(m=>m.props['data-anchor']==='new:1'&&textOf(m).includes('Guard input')))
+  assert(markers.some(m=>m.props['data-anchor']==='old:1'&&textOf(m).includes('Old side issue')))
+  assert(!markers.some(m=>textOf(m).includes('Naming')),'findings from other files are not placed on this diff')
+  await button(h.tree,'unified').props.onClick()
+  markers=allByProps(h.tree,node=>node.props?.['data-review-marker']!==undefined)
+  assert.equal(markers.length,2,'unified layout keeps both old and new markers')
+  assert(markers.some(m=>m.props['data-anchor']==='new:1'&&textOf(m).includes('Guard input')))
+  assert(markers.some(m=>m.props['data-anchor']==='old:1'&&textOf(m).includes('Old side issue')))
+  await button(h.tree,'ignoreWhitespace').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='diff'&&call.ignoreWhitespace===true))
+  assert.equal(allByProps(h.tree,node=>node.props?.['data-review-marker']!==undefined).length,0,'whitespace-filtered diff shows no misaligned markers')
+  assert(!button(h.tree,'selectCode'),'selection is disabled while whitespace is ignored')
+  const filteredPanel=byProps(h.tree,node=>node.props?.className==='aiReviewPanel')
+  let fixButtons=[];walk(filteredPanel,node=>{if(node.type==='button'&&textOf(node)==='requestFix')fixButtons.push(node)})
+  assert(fixButtons[0].props.disabled,'fix for the filtered file is disabled until the normal diff is shown')
+  assert.equal(fixButtons[2].props.disabled,false,'other tracked files remain available')
+  await button(h.tree,'ignoreWhitespace').props.onClick();await tick()
+  assert.equal(allByProps(h.tree,node=>node.props?.['data-review-marker']!==undefined).length,2)
+  h.status.snapshot='next'
+  await buttonContaining(h.tree,'↻').props.onClick();await tick()
+  await button(h.tree,'app.js').props.onClick();await tick()
+  assert.equal(allByProps(h.tree,node=>node.props?.['data-review-marker']!==undefined).length,0,'stale findings leave no inline markers')
+  const stalePanel=byProps(h.tree,node=>node.props?.className==='aiReviewPanel')
+  assert(textOf(stalePanel).includes('aiReviewStaleHint')&&textOf(stalePanel).includes('aiReviewStale'))
+  let staleButtons=[];walk(stalePanel,node=>{if(node.type==='button')staleButtons.push(node)})
+  assert(staleButtons.find(b=>textOf(b)==='locateFinding').props.disabled&&staleButtons.find(b=>textOf(b)==='requestFix').props.disabled,'stale findings cannot navigate or request fixes')
+})
+
+test('inline diff comments stay local, work in split and unified layouts, and expire with the snapshot',async()=>{
+  const multi='diff --git a/src/app.js b/src/app.js\n--- a/src/app.js\n+++ b/src/app.js\n@@ -1,3 +1,4 @@\n lineOne\n-oldTwo\n+newTwo\n+newThree\n lineFour\n'
+  const h=harness({diffs:{'src/app.js':multi}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'app.js').props.onClick();await tick()
+  assert(allByProps(h.tree,node=>node.props?.['data-comment-action']).length>=4,'split diff exposes comment actions on editable line sides')
+  const addComment=async(anchor,text)=>{
+    const trigger=byProps(h.tree,node=>node.props?.['data-comment-action']===anchor)
+    assert(trigger,'comment action '+anchor)
+    trigger.props.onClick({stopPropagation(){}})
+    const editor=byProps(h.tree,node=>node.props?.['aria-label']==='commentText')
+    assert(editor)
+    editor.props.onChange({target:{value:text}})
+    await button(h.tree,'saveComment').props.onClick()
+  }
+  await addComment('new:2','Please rename this variable')
+  assert(textOf(h.tree).includes('Please rename this variable'))
+  assert.equal(byProps(h.tree,node=>node.props?.['data-comment-id']==='1'&&node.props?.['data-anchor']==='new:2').props.className,'inlineComment')
+  await addComment('old:2','Keep the old behaviour documented')
+  assert(byProps(h.tree,node=>node.props?.['data-comment-id']==='2'&&node.props?.['data-anchor']==='old:2'))
+  assert.equal(h.calls.filter(call=>!['repositories','status','diff'].includes(call.action)).length,0,'local comments never dispatch RPCs')
+  await button(h.tree,'unified').props.onClick()
+  assert(byProps(h.tree,node=>node.props?.['data-comment-id']==='1'&&node.props?.['data-anchor']==='new:2'),'new-side comment survives switching to unified')
+  assert(byProps(h.tree,node=>node.props?.['data-comment-id']==='2'&&node.props?.['data-anchor']==='old:2'),'old-side comment survives switching to unified')
+  await addComment('new:4','Context note')
+  assert(byProps(h.tree,node=>node.props?.['data-comment-id']==='3'&&node.props?.['data-anchor']==='new:4'))
+  await button(h.tree,'sideBySide').props.onClick()
+  assert(byProps(h.tree,node=>node.props?.['data-comment-id']==='3'&&node.props?.['data-anchor']==='new:4'),'unified context comment anchors to the new-side line in split')
+  const remove=byProps(h.tree,node=>node.type==='button'&&node.props?.['aria-label']==='deleteComment · list 3')
+  remove.props.onClick()
+  assert.equal(allByProps(h.tree,node=>node.props?.['data-comment-id']).length,2)
+  h.status.snapshot='next'
+  await buttonContaining(h.tree,'↻').props.onClick();await tick()
+  await button(h.tree,'app.js').props.onClick();await tick()
+  assert.equal(allByProps(h.tree,node=>node.props?.['data-comment-id']).length,0,'stale-snapshot comments leave no inline markers')
+  const list=byProps(h.tree,node=>node.props?.className==='commentList')
+  assert(list&&textOf(list).includes('commentsStaleTag')&&textOf(list).includes('Please rename this variable'),'stale comments remain listed and labelled instead of being misplaced')
+  assert(!h.calls.some(call=>['stage','unstage','commit','commitPush'].includes(call.action)))
+})
+
+test('selection send shows exact text and range before confirmation, supports inputs and drag, and sends verified reviewSend fields',async()=>{
+  const multi='diff --git a/src/app.js b/src/app.js\n--- a/src/app.js\n+++ b/src/app.js\n@@ -1,3 +1,4 @@\n lineOne\n-oldTwo\n+newTwo\n+newThree\n lineFour\n'
+  const h=harness({prefs:{excludePatterns:'private/*'},diffs:{'src/app.js':multi}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'app.js').props.onClick();await tick()
+  await button(h.tree,'selectCode').props.onClick()
+  byProps(h.tree,node=>node.props?.['aria-label']==='selectionStart').props.onChange({target:{value:'1'}})
+  byProps(h.tree,node=>node.props?.['aria-label']==='selectionEnd').props.onChange({target:{value:'3'}})
+  assert.equal(textOf(byProps(h.tree,node=>node.props?.['data-selection-preview']!==undefined)),'lineOne\nnewTwo\nnewThree','accessible start/end lines preview the exact text')
+  assert(!button(h.tree,'sendSelection').props.disabled)
+  await button(h.tree,'sendSelection').props.onClick()
+  assert(textOf(h.tree).includes('reviewSendPrivacy'))
+  assert.equal(textOf(byProps(h.tree,node=>node.props?.['data-send-preview']!==undefined)),'lineOne\nnewTwo\nnewThree')
+  assert(textOf(h.tree).includes('src/app.js'))
+  assert(!h.calls.some(call=>call.action==='reviewSend'),'selection send waits for confirmation')
+  assert.equal(textOf(confirmButton(h.tree,'reviewSend')),'confirm · reviewSendSelection')
+  await confirmButton(h.tree,'reviewSend').props.onClick();await tick()
+  let request=h.calls.find(call=>call.action==='reviewSend')
+  assert.deepEqual({mode:request.mode,path:request.path,side:request.side,line:request.line,endLine:request.endLine,staged:request.staged,snapshot:request.snapshot,value:request.value,excludePatterns:request.excludePatterns},{mode:'selection',path:'src/app.js',side:'new',line:1,endLine:3,staged:true,snapshot:'test',value:'lineOne\nnewTwo\nnewThree',excludePatterns:'private/*'})
+  assert(textOf(h.tree).includes('reviewSent'))
+  await button(h.tree,'selectCode').props.onClick()
+  await byProps(h.tree,node=>node.props?.['aria-label']==='selectionSide').props.onChange({target:{value:'old'}})
+  await byProps(h.tree,node=>node.props?.['aria-label']==='selectionStart').props.onChange({target:{value:'2'}})
+  await byProps(h.tree,node=>node.props?.['aria-label']==='selectionEnd').props.onChange({target:{value:'1'}})
+  assert.equal(textOf(byProps(h.tree,node=>node.props?.['data-selection-preview']!==undefined)),'lineOne\noldTwo')
+  await button(h.tree,'sendSelection').props.onClick()
+  await confirmButton(h.tree,'reviewSend').props.onClick();await tick()
+  request=h.calls.filter(call=>call.action==='reviewSend').at(-1)
+  assert.equal(request.side,'old');assert.equal(request.line,1);assert.equal(request.endLine,2);assert.equal(request.value,'lineOne\noldTwo');assert.equal(request.staged,true)
+  const lineRow=(side,line)=>byProps(h.tree,node=>node.props?.['data-side']===side&&node.props?.['data-line']===line&&typeof node.props?.onMouseDown==='function')
+  lineRow('new',2).props.onMouseDown({button:0,target:{closest:()=>null}})
+  lineRow('new',3).props.onMouseEnter()
+  lineRow('new',4).props.onMouseUp()
+  assert.equal(byProps(h.tree,node=>node.props?.['aria-label']==='selectionStart').props.value,'2')
+  assert.equal(byProps(h.tree,node=>node.props?.['aria-label']==='selectionEnd').props.value,'4')
+  assert.equal(textOf(byProps(h.tree,node=>node.props?.['data-selection-preview']!==undefined)),'newTwo\nnewThree\nlineFour')
+  await button(h.tree,'sendSelection').props.onClick()
+  await confirmButton(h.tree,'reviewSend').props.onClick();await tick()
+  request=h.calls.filter(call=>call.action==='reviewSend').at(-1)
+  assert.equal(request.side,'new');assert.equal(request.line,2);assert.equal(request.endLine,4);assert.equal(request.value,'newTwo\nnewThree\nlineFour')
+  assert.equal(request.staged,true)
+  assert.equal(h.calls.filter(c=>c.action==='reviewSend').length,3)
+  await button(h.tree,'selectCode').props.onClick()
+  byProps(h.tree,node=>node.props?.['aria-label']==='selectionStart').props.onChange({target:{value:'1'}})
+  byProps(h.tree,node=>node.props?.['aria-label']==='selectionEnd').props.onChange({target:{value:'9'}})
+  assert(textOf(h.tree).includes('selectionMissing')&&button(h.tree,'sendSelection').props.disabled,'ranges with lines missing from the diff cannot be sent')
+  assert(!h.calls.some(call=>['stage','unstage','commit','commitPush','stageHunk','discardHunk'].includes(call.action)),'sending code never edits, stages or commits')
+})
+
+test('selection is unavailable for untracked diffs and busy-session refusals surface without a false success',async()=>{
+  const multi='diff --git a/src/app.js b/src/app.js\n--- a/src/app.js\n+++ b/src/app.js\n@@ -1,3 +1,4 @@\n lineOne\n-oldTwo\n+newTwo\n+newThree\n lineFour\n'
+  const untracked=harness({diffs:{'src/app.js':multi}})
+  untracked.status.staged=[];untracked.status.modified=[];untracked.status.untracked=[{code:'?',path:'src/app.js'}]
+  untracked.renderConversation('local-session');await tick()
+  await button(untracked.tree,'app.js').props.onClick();await tick()
+  assert(!button(untracked.tree,'selectCode'),'untracked working files do not offer selection send')
+  assert(allByProps(untracked.tree,node=>node.props?.['data-comment-action']).length>0,'local comments still work on untracked diffs')
+  const busy=harness({rejectReviewSend:true,diffs:{'src/app.js':multi}})
+  busy.renderConversation('local-session');await tick()
+  await button(busy.tree,'app.js').props.onClick();await tick()
+  await button(busy.tree,'selectCode').props.onClick()
+  byProps(busy.tree,node=>node.props?.['aria-label']==='selectionStart').props.onChange({target:{value:'1'}})
+  byProps(busy.tree,node=>node.props?.['aria-label']==='selectionEnd').props.onChange({target:{value:'1'}})
+  await button(busy.tree,'sendSelection').props.onClick()
+  await confirmButton(busy.tree,'reviewSend').props.onClick();await tick()
+  assert(textOf(busy.tree).includes('会话正在运行，暂时无法发送。'))
+  assert(!textOf(busy.tree).includes('reviewSent'))
+})
+
+test('fix request verifies the exact source line, confirms body and scope, and sends fix mode fields',async()=>{
+  const multi='diff --git a/src/app.js b/src/app.js\n--- a/src/app.js\n+++ b/src/app.js\n@@ -1,3 +1,4 @@\n lineOne\n-oldTwo\n+newTwo\n+newThree\n lineFour\n'
+  const h=harness({prefs:{excludePatterns:'private/*'},diffs:{'src/app.js':multi},codeReviewResult:{staged:true,summary:'S',findings:[{path:'src/app.js',line:2,side:'new',severity:'warning',title:'Guard input',body:'Validate the value'}]}})
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'aiReview').props.onClick();await confirmButton(h.tree,'codeReview').props.onClick();await tick()
+  await button(h.tree,'requestFix').props.onClick();await tick()
+  assert(h.calls.some(call=>call.action==='diff'&&call.path==='src/app.js'&&call.staged===true&&!call.ignoreWhitespace),'fix confirmation fetches the normal tracked diff to verify the source line')
+  let text=textOf(h.tree)
+  assert(text.includes('Guard input')&&text.includes('Validate the value')&&text.includes('src/app.js')&&text.includes('reviewSendPrivacy'))
+  assert.equal(textOf(byProps(h.tree,node=>node.props?.['data-send-preview']!==undefined)),'newTwo')
+  assert(!h.calls.some(call=>call.action==='reviewSend'),'fix is not sent before confirmation')
+  assert.equal(textOf(confirmButton(h.tree,'reviewSend')),'confirm · reviewSendFix')
+  await confirmButton(h.tree,'reviewSend').props.onClick();await tick()
+  const request=h.calls.find(call=>call.action==='reviewSend')
+  assert.deepEqual({mode:request.mode,path:request.path,side:request.side,line:request.line,endLine:request.endLine,staged:request.staged,snapshot:request.snapshot,body:request.body,name:request.name,value:request.value,excludePatterns:request.excludePatterns},{mode:'fix',path:'src/app.js',side:'new',line:2,endLine:2,staged:true,snapshot:'test',body:'Validate the value',name:'Guard input',value:'newTwo',excludePatterns:'private/*'})
+  assert(textOf(h.tree).includes('reviewSent'))
+  assert(!h.calls.some(call=>['stage','unstage','commit','commitPush','stageHunk','discardHunk'].includes(call.action)),'requesting a fix never edits, stages or commits')
+  const worktree=harness({diffs:{'src/lib/tool.js':multi},reviewStaged:false,codeReviewResult:{staged:false,summary:'Worktree',findings:[{path:'src/lib/tool.js',line:3,side:'new',severity:'info',title:'Unused branch',body:'Remove the dead branch'}]}})
+  worktree.status.staged=[]
+  worktree.renderConversation('local-session');await tick()
+  await button(worktree.tree,'aiReview').props.onClick();await confirmButton(worktree.tree,'codeReview').props.onClick();await tick()
+  await button(worktree.tree,'requestFix').props.onClick();await tick()
+  await confirmButton(worktree.tree,'reviewSend').props.onClick();await tick()
+  const workReq=worktree.calls.find(call=>call.action==='reviewSend')
+  assert.equal(workReq.mode,'fix');assert.equal(workReq.staged,false);assert.equal(workReq.path,'src/lib/tool.js');assert.equal(workReq.line,3);assert.equal(workReq.endLine,3);assert.equal(workReq.value,'newThree')
+})
+
+test('conflict files show AI suggestions and can separately ask the current session for help without sending the full conflict',async()=>{
+  const h=harness({prefs:{language:'en',reviewRules:'Prefer minimal merges',excludePatterns:'private/*'},conflictHelpResult:{summary:'Conflict summary',suggestion:'Keep both sides carefully'}})
+  h.status.conflict=[{code:'UU',path:'src/conflict.js'}]
+  h.renderConversation('local-session');await tick()
+  await button(h.tree,'conflict.js').props.onClick();await tick()
+  assert(textOf(h.tree).includes('conflictSuggestion')&&textOf(h.tree).includes('conflictNone'),'conflict diff shows the AI suggestion area')
+  assert(button(h.tree,'conflictAsk'),'asking the session is available separately')
+  await button(h.tree,'conflictAi').props.onClick()
+  let text=textOf(h.tree)
+  assert(text.includes('conflictAiPrivacy')&&text.includes('src/conflict.js')&&text.includes('reviewSnapshot')&&!text.includes('Prefer minimal merges'),'conflict help does not send or display custom code-review rules')
+  assert(!h.calls.some(call=>call.action==='conflictHelp'),'conflict help waits for confirmation')
+  assert.equal(textOf(confirmButton(h.tree,'conflictHelp')),'confirm · conflictAi')
+  await confirmButton(h.tree,'conflictHelp').props.onClick();await tick()
+  const help=h.calls.find(call=>call.action==='conflictHelp')
+  assert.deepEqual({action:help.action,snapshot:help.snapshot,path:help.path,language:help.language,rules:help.rules,excludePatterns:help.excludePatterns},{action:'conflictHelp',snapshot:'test',path:'src/conflict.js',language:'en',rules:undefined,excludePatterns:'private/*'})
+  text=textOf(h.tree)
+  assert(text.includes('Conflict summary')&&text.includes('Keep both sides carefully'))
+  assert(textOf(byProps(h.tree,node=>node.props?.['data-conflict-suggestion']!==undefined)).includes('Keep both sides carefully'))
+  await button(h.tree,'conflictAsk').props.onClick()
+  text=textOf(h.tree)
+  assert(text.includes('conflictAskPrivacy')&&text.includes('src/conflict.js'),'conflict ask confirmation explains it only sends the path and request')
+  assert(h.localeMaps.zh.conflictAskPrivacy.includes('自行读取冲突原文件')&&h.localeMaps.en.conflictAskPrivacy.includes('read the original conflicted file'),'conflict ask explains the session may still read the original file under its permissions')
+  assert(h.localeMaps.zh.conflictAiPrivacy.includes('经过筛选')&&h.localeMaps.en.conflictAiPrivacy.includes('filtered, bounded'),'standalone conflict suggestion explains its filtered input')
+  assert(!h.calls.some(call=>call.action==='reviewSend'),'conflict assistance waits for its own confirmation')
+  assert.equal(textOf(confirmButton(h.tree,'reviewSend')),'confirm · reviewSendConflict')
+  await confirmButton(h.tree,'reviewSend').props.onClick();await tick()
+  const request=h.calls.find(call=>call.action==='reviewSend')
+  assert.deepEqual({action:request.action,snapshot:request.snapshot,path:request.path,mode:request.mode,excludePatterns:request.excludePatterns,side:request.side,line:request.line,endLine:request.endLine,staged:request.staged,value:request.value,body:request.body},{action:'reviewSend',snapshot:'test',path:'src/conflict.js',mode:'conflict',excludePatterns:'private/*',side:undefined,line:undefined,endLine:undefined,staged:undefined,value:undefined,body:undefined})
+  assert(textOf(h.tree).includes('reviewSent'))
+  assert.equal(h.calls.filter(call=>call.action==='conflictHelp').length,1)
+  assert(!h.calls.some(call=>['stage','unstage','commit','commitPush','stageHunk','discardHunk'].includes(call.action)),'conflict help never edits, stages or commits')
 })

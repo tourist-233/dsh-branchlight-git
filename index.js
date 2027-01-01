@@ -6,6 +6,7 @@ import { draft } from './draft.js'
 import { lastTurnChanges, lastTurnDiff } from './lastturn.js'
 import { collab, COLLAB_ACTIONS } from './collab.js'
 import { worktrees } from './worktrees.js'
+import { reviewActions, runReview } from './review-host.js'
 import { realpath, lstat } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -21,15 +22,18 @@ const sessionAccount = ['identity','identitySave']
 const writes = ['stage','unstage','commit','switch','create','fetch','pull','push','checkDivergence','rebasePush','stash','pop','tag','pushTag','merge',
   'amend','reset','undoCommit','commitPush','stageHunk','discardHunk','revertCommit','rename','deleteBranch','deleteRemote','deleteTag','abortMerge','apply','drop','clear',
   'restore','revert','revertAll','deleteUntracked','ignore','remoteSave','remoteRemove']
-const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host','title','body','base','branch','prompt','template','excludePatterns','directory']
-const stringLimits = { body:65536, prompt:2000, template:2000, excludePatterns:1000, directory:1024 }
-const aiFields = ['prompt','template','excludePatterns','conventional','stagedOnly']
+const strings = ['action','repo','path','value','hash','mode','snapshot','name','email','language','workspace','remote','username','provider','host','title','body','base','branch','prompt','template','excludePatterns','directory','side','rules']
+const stringLimits = { body:65536, prompt:2000, template:2000, excludePatterns:1000, directory:1024, side:3, rules:2000 }
+const aiFields = ['prompt','template','excludePatterns','conventional','stagedOnly','rules','side','line','endLine']
 const aiActions = {
   draft: ['prompt','template','excludePatterns','conventional','stagedOnly'],
   prDraft: ['prompt','template','excludePatterns'],
   ciAnalyze: ['prompt'],
+  codeReview: ['rules','excludePatterns'],
+  conflictHelp: ['excludePatterns'],
+  reviewSend: ['side','line','endLine','excludePatterns'],
 }
-const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace','conventional','stagedOnly']
+const fields = [...strings,'staged','includeUntracked','limit','offset','hunk','turn','ignoreWhitespace','conventional','stagedOnly','line','endLine']
 
 async function editFile(root,path) {
   if (process.platform!=='win32' || !path || path.includes(':') || path.includes('\\') || path.split('/').some(s=>!s || s==='..' || s.toLowerCase()==='.git')) throw Error('Invalid file')
@@ -77,9 +81,9 @@ function treeContext(ctx,session,cwd,signal,full,action) {
 async function run(ctx, sessionId, request, signal, fromUI) {
   if (!request || typeof request !== 'object' || Array.isArray(request) ||
       Object.keys(request).some(key => !fields.includes(key)) ||
-       !(reads.includes(request.action) || (fromUI && ([...writes,...treeWrites,...sessionAccount,...settingsActions,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS].includes(request.action)))) ||
+       !(reads.includes(request.action) || (fromUI && ([...writes,...treeWrites,...sessionAccount,...settingsActions,'clone','init','draft','edit','remoteInfo',...COLLAB_ACTIONS,...reviewActions].includes(request.action)))) ||
       [request.staged,request.includeUntracked,request.ignoreWhitespace,request.conventional,request.stagedOnly].some(v=>v!==undefined && typeof v!=='boolean') ||
-      [request.offset,request.limit,request.hunk,request.turn].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
+       [request.offset,request.limit,request.hunk,request.turn,request.line,request.endLine].some(v=>v!==undefined && (!Number.isSafeInteger(v)||v<0||v>1000000)) ||
       strings.some(k=>request[k] !== undefined && (typeof request[k] !== 'string' || request[k].length > (stringLimits[k]??32768) || request[k].includes('\0'))) ||
       (request.directory !== undefined && !directoryActions.includes(request.action)) ||
       aiFields.some(k=>request[k] !== undefined && !(aiActions[request.action]?.includes(k)??false))) {
@@ -115,6 +119,12 @@ async function run(ctx, sessionId, request, signal, fromUI) {
   }
   if (sessionAccount.includes(action)) return identity(root,request,signal)
   if (action==='edit') return editFile(root,request.path)
+  if (reviewActions.includes(action)) return runReview(ctx,{root,session,request,signal,guard(){
+    signal.throwIfAborted()
+    const current=ctx.sandboxPolicy.resolve({session})
+    if(ctx.sessions.get(session.id)!==session||ctx.workingDirectory.host(session)||ctx.workingDirectory.get(session)!==cwd||current.workspaceRoot!==cwd||current.mode!==policy.mode)
+      throw Error('会话目录或权限已更改，请刷新后重新确认。')
+  }})
   if (COLLAB_ACTIONS.includes(action)) return collab(ctx,{root,request,session,signal})
   if (action==='draft') {
     // Lock the diff source to the state the user confirmed. If staging changed
